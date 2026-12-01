@@ -39,7 +39,7 @@ export default function ReadingOrdersPage() {
   };
   return (
     <section>
-      <h1 className="pagetitle">READING ORDERS <span className="muted small">Books lined up in the order you want to read them</span></h1>
+      <h1 className="pagetitle">READING ORDERS</h1>
       {error && <div className="bcard warn" role="alert">{error}</div>}
       <div className="bcard">
         <span className="lbl2">New reading order</span>

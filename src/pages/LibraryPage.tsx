@@ -60,7 +60,7 @@ export default function LibraryPage() {
 
   return (
     <section>
-      <h1 className="pagetitle">LIBRARY <span className="muted small">Every book you have added</span></h1>
+      <h1 className="pagetitle">LIBRARY</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {books ? <LibraryView key={params.toString()} initialTags={params.getAll('tag')} initialQuery={params.get('adv') ? '' : params.get('q') ?? ''} initialAdvanced={initialAdvanced} tagOptions={tagOptions} bookTags={bookTags} books={books} covers={covers} requestCovers={requestCovers} act={act} /> : <p className="muted">Loading...</p>}
     </section>

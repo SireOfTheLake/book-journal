@@ -15,7 +15,7 @@ export function LedgerPrint({ ids, part, parts }: { ids: string[]; part: number;
   const mine = ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is LedgerRow => !!r);
   return (
     <section className="pledger">
-      <h1 className="pagetitle">SERIES LEDGER <span className="muted small">{parts > 1 ? `Page ${part + 1} of ${parts}` : 'Every series at a glance'}</span></h1>
+      <h1 className="pagetitle">SERIES LEDGER{parts > 1 && <> <span className="muted small">{`Page ${part + 1} of ${parts}`}</span></>}</h1>
       <LedgerView rows={mine} onCreate={() => undefined} colorOffset={ids.length ? Math.max(0, all.indexOf(ids[0])) : 0} />
     </section>
   );
@@ -30,7 +30,7 @@ export function QuotesPrint({ ids, part, parts }: { ids: string[]; part: number;
   const mine = ids.map((id) => rows.find((r) => r.id === id)).filter((r): r is QuoteWithBook => !!r);
   return (
     <section className="pquotes">
-      <h1 className="pagetitle">QUOTES <span className="muted small">{parts > 1 ? `Page ${part + 1} of ${parts}` : 'Passages worth keeping'}</span></h1>
+      <h1 className="pagetitle">QUOTES{parts > 1 && <> <span className="muted small">{`Page ${part + 1} of ${parts}`}</span></>}</h1>
       {mine.map((q, i) => (
         <div key={q.id} className="pq">
           {(i === 0 || mine[i - 1].book_id !== q.book_id) && <h2 className="pq-book">{q.title}{q.authors ? <span className="muted"> {'—'} {q.authors}</span> : null}</h2>}

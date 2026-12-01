@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Db } from '../src/db/adapter';
 import { migrateNodeDb } from '../src/db/nodeDb';
 import { createBook } from '../src/repo/books';
-import { createRead, updateRead } from '../src/repo/bookLog';
+import { createRead, updateBook, updateRead } from '../src/repo/bookLog';
 import * as ch from '../src/repo/challenges';
 import { listChallengeLogos, pickLogo, setChallengeLogo } from '../src/repo/challengeLogos';
 import { listIncompleteReads } from '../src/repo/home';
@@ -49,7 +49,7 @@ describe('challenge logos', () => {
 });
 
 describe('finished books to complete', () => {
-  it('lists finished reads missing a format, source or rating', async () => {
+  it('lists finished reads missing a format, source, rating, point of view or perspective', async () => {
     const b1 = await createBook(db, { title: 'Complete', authors: ['A'] });
     const r1 = await createRead(db, b1, 'finished');
     const b2 = await createBook(db, { title: 'Bare', authors: ['A'] });
@@ -58,10 +58,16 @@ describe('finished books to complete', () => {
     await createRead(db, b3, 'reading');
     await updateRead(db, r2, { format: 'audio' });
     await updateRead(db, r1, { format: 'audio', rating: 16 });
+    await updateBook(db, b1, { pov: 'single', perspective: '1st' });
     const list = await listIncompleteReads(db);
     expect(list.map((x) => x.title).sort()).toEqual(['Bare', 'Complete']);
-    expect(list.find((x) => x.title === 'Bare')!.missing).toEqual(['Source', 'Rating']);
-    expect(list.find((x) => x.title === 'Complete')!.missing).toEqual(['Source']);
+    expect(list.find((x) => x.title === 'Bare')!.missing).toEqual(['Source', 'Rating', 'Point of view', 'Perspective', 'Narration style', 'Narrator']);
+    expect(list.find((x) => x.title === 'Complete')!.missing).toEqual(['Source', 'Narration style', 'Narrator']);
+    await db.execute("INSERT INTO source (id, name) VALUES ('s1', 'Library')");
+    await db.execute("INSERT INTO narrator (id, name) VALUES ('n1', 'Narrator One')");
+    await updateRead(db, r1, { source_id: 's1', narration_style: 'solo' });
+    await db.execute('INSERT INTO read_narrator (id, read_id, narrator_id) VALUES (?, ?, ?)', ['rn1', r1, 'n1']);
+    expect((await listIncompleteReads(db)).find((x) => x.title === 'Complete')!.missing).toEqual(['Accent', 'Narrator rating', 'Characters voiced']);
   });
 });
 

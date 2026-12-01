@@ -66,7 +66,7 @@ export default function BoardGamePage() {
   const capacity = promptCapacity(extras);
   return (
     <section className="boardgame">
-      <h1 className="pagetitle">BOARD GAME <span className="muted small">Roll the dice, land on a prompt, read your way to the finish</span></h1>
+      <h1 className="pagetitle">BOARD GAME</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       <div className="bg-bar">
         {boards.length > 0 && (

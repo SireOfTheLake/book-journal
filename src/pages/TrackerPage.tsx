@@ -16,7 +16,7 @@ export default function TrackerPage({ kind: forced }: { kind?: TrackerKind }) {
   useEffect(() => { setT(null); void load(); }, [load]);
   return (
     <section>
-      <h1 className="pagetitle">{forced === 'books' ? 'BOOKS FINISHED TRACKER' : forced === 'pages' ? 'READING TRACKER' : 'TRACKERS'} <span className="muted small">Journal {year}</span></h1>
+      <h1 className="pagetitle">{forced === 'books' ? 'BOOKS FINISHED TRACKER' : forced === 'pages' ? 'READING TRACKER' : 'TRACKERS'}</h1>
       {!forced && (
         <div className="seg trk-tabs" role="tablist" aria-label="Tracker">
           <button type="button" role="tab" aria-selected={kind === 'pages'} className={kind === 'pages' ? 'on' : ''} onClick={() => setKind('pages')}>Pages read</button>

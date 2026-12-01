@@ -12,18 +12,42 @@ export interface CurrentRead {
 }
 export interface HomeBook { id: string; title: string; authors: string | null; series: string | null; position: number | null; cover: string | null }
 export interface RecentRead extends HomeBook { read_id: string; finish_date: string | null; rating: number | null; format: 'physical' | 'audio' | 'ebook' | null }
-/** A finished read that is still missing its format, source or rating. */
-export interface IncompleteRead { read_id: string; book_id: string; title: string; finish_date: string | null; missing: ('Format' | 'Source' | 'Rating')[] }
+/** What a finished read is still missing: its format, source or rating, the book's point of view or perspective, and for an audiobook its narration details. */
+export type MissingPiece = 'Format' | 'Source' | 'Rating' | 'Point of view' | 'Perspective' | 'Narration style' | 'Narrator' | 'Accent' | 'Narrator rating' | 'Characters voiced';
+export interface IncompleteRead { read_id: string; book_id: string; title: string; finish_date: string | null; missing: MissingPiece[] }
 
-/** Finished reads missing a Format, Source or Rating, newest first. */
+/** Finished reads with something missing (see MissingPiece), newest first. */
 export async function listIncompleteReads(db: Db): Promise<IncompleteRead[]> {
-  const rows = await db.select<{ read_id: string; book_id: string; title: string; finish_date: string | null; format: string | null; source_id: string | null; rating: number | null }>(
-    `SELECT r.id AS read_id, b.id AS book_id, b.title AS title, r.finish_date AS finish_date, r.format AS format, r.source_id AS source_id, r.rating AS rating
+  const rows = await db.select<{ read_id: string; book_id: string; title: string; finish_date: string | null; format: string | null; source_id: string | null; rating: number | null; pov: string | null; perspective: string | null; narration_style: string | null; narrators: number; no_accent: number; no_rating: number; no_voiced: number }>(
+    `SELECT r.id AS read_id, b.id AS book_id, b.title AS title, r.finish_date AS finish_date, r.format AS format, r.source_id AS source_id, r.rating AS rating,
+            b.pov AS pov, b.perspective AS perspective, r.narration_style AS narration_style,
+            (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL) AS narrators,
+            (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL AND n.accent_id IS NULL) AS no_accent,
+            (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL AND n.rating IS NULL) AS no_rating,
+            (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL
+               AND NOT EXISTS (SELECT 1 FROM read_narrator_character c WHERE c.read_narrator_id = n.id AND c.deleted_at IS NULL)) AS no_voiced
      FROM read r JOIN book b ON b.id = r.book_id WHERE r.deleted_at IS NULL AND b.deleted_at IS NULL AND r.status = 'finished'
-       AND (r.format IS NULL OR r.source_id IS NULL OR r.rating IS NULL)
      ORDER BY r.finish_date DESC, r.created_at DESC, r.rowid DESC`);
-  return rows.map((r) => ({ read_id: r.read_id, book_id: r.book_id, title: r.title, finish_date: r.finish_date,
-    missing: [r.format === null && 'Format', r.source_id === null && 'Source', r.rating === null && 'Rating'].filter(Boolean) as IncompleteRead['missing'] }));
+  const out: IncompleteRead[] = [];
+  for (const r of rows) {
+    const missing: MissingPiece[] = [];
+    if (r.format === null) missing.push('Format');
+    if (r.source_id === null) missing.push('Source');
+    if (r.rating === null) missing.push('Rating');
+    if (r.pov === null) missing.push('Point of view');
+    if (r.perspective === null) missing.push('Perspective');
+    if (r.format === 'audio') {
+      if (r.narration_style === null) missing.push('Narration style');
+      if (r.narrators === 0) missing.push('Narrator');
+      else {
+        if (r.no_accent > 0) missing.push('Accent');
+        if (r.no_rating > 0) missing.push('Narrator rating');
+        if (r.no_voiced > 0) missing.push('Characters voiced');
+      }
+    }
+    if (missing.length) out.push({ read_id: r.read_id, book_id: r.book_id, title: r.title, finish_date: r.finish_date, missing });
+  }
+  return out;
 }
 
 export interface HomeData {

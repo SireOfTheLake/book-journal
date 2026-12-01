@@ -12,9 +12,12 @@ const CHUNK = 6; // pages are drawn a few at a time, so a year of books does not
 
 /** One sheet of paper. Its content is laid out wide enough to fill the paper once shrunk, and shrunk only as much as it needs to fit; very long pages carry on to extra sheets. */
 /** Sticker challenges show stickers and books as two cards whose rows are matched in pixels: redo that for the current width. */
-const realign = (root: HTMLElement) => root.querySelectorAll<HTMLElement>('.gcards.split').forEach((box) => alignRows(box.querySelector('.stickersheet'), box.querySelector('.gcard.main .gslots')));
+const realign = (root: HTMLElement) => {
+  root.querySelectorAll<HTMLElement>('.gcards.split').forEach((box) => alignRows(box.querySelector('.stickersheet'), box.querySelector('.gcard.main .gslots')));
+  root.querySelectorAll<HTMLElement>('.bl-cols').forEach((box) => box.dispatchEvent(new Event('bl-remeasure'))); // book log card rows
+};
 
-function Sheet({ id, landscape, width, number, left, onPages, children, bare, forceZ, onFree }: { id: string; landscape: boolean; width: number; number: number; left: string; onPages(n: number): void; children?: ReactNode; bare?: boolean; forceZ?: number; onFree?(z: number): void }) {
+function Sheet({ id, landscape, width, number, left, onPages, children, bare, forceZ, onFree, frozen }: { frozen?: boolean; id: string; landscape: boolean; width: number; number: number; left: string; onPages(n: number): void; children?: ReactNode; bare?: boolean; forceZ?: number; onFree?(z: number): void }) {
   const body = useRef<HTMLDivElement>(null);
   const size = landscape ? PAGE.landscape : PAGE.portrait;
   const pagesCb = useRef(onPages);
@@ -36,32 +39,56 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
       if (el.scrollWidth > w + 1) return Infinity;
       return el.scrollHeight * z;
     };
-    let z = across;
-    let used = tall(z);
-    if (used > room) {
-      let lo = FLOOR, hi = across; // lo may not fit either, in which case the page takes more than one sheet
-      if (tall(lo) <= room) {
-        for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (tall(mid) <= room) lo = mid; else hi = mid; }
+    const solve = () => {
+      let z = across;
+      let used = tall(z);
+      if (used > room) {
+        let lo = FLOOR, hi = across; // lo may not fit either, in which case the page takes more than one sheet
+        if (tall(lo) <= room) {
+          for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (tall(mid) <= room) lo = mid; else hi = mid; }
+        }
+        z = lo;
+        used = tall(z);
+        if (!Number.isFinite(used)) { // something is wider than the page even at the floor: shrink until it fits across
+          let w = size.w / z; el.style.width = `${w}px`;
+          w = Math.max(w, el.scrollWidth); z = size.w / w; el.style.width = `${w}px`; used = el.scrollHeight * z;
+        }
       }
-      z = lo;
-      used = tall(z);
-      if (!Number.isFinite(used)) { // something is wider than the page even at the floor: shrink until it fits across
-        let w = size.w / z; el.style.width = `${w}px`;
-        w = Math.max(w, el.scrollWidth); z = size.w / w; el.style.width = `${w}px`; used = el.scrollHeight * z;
-      }
+      return { z, used };
+    };
+    // Pictures set in a fixed number of columns (stickers and covers, the state tiles) are as tall as the page is wide, so shrinking the page never makes
+    // them fit. Such a page is given more columns, a step at a time, until it fits at a zoom that is still comfortable to read.
+    const boosts = el.querySelector('[data-boost]') ? [0, 1, 2, 3, 4, 6, 8, 10] : [0];
+    const GOOD = 0.62;
+    let best = { boost: 0, z: 1, used: Infinity };
+    for (const boost of boosts) {
+      el.style.setProperty('--boost', String(boost));
+      const r = solve();
+      const fits = r.used <= room + 0.5;
+      const better = fits ? (best.used > room + 0.5 || r.z > best.z) : (best.used > room + 0.5 && r.used < best.used);
+      if (better) best = { boost, ...r };
+      if (fits && r.z >= GOOD) { best = { boost, ...r }; break; }
     }
+    el.style.setProperty('--boost', String(best.boost));
+    let { z, used } = solve();
     freeCb.current?.(z); // the zoom this page needs on its own, so pages of a kind can share the smallest
     if (forceZ !== undefined && forceZ < z - 0.001) { // pages of one kind print at one size: the smallest any of them needs
       z = forceZ; el.style.width = `${size.w / z}px`; used = el.scrollHeight * z;
     }
     realign(el);
-    used = Math.max(used, el.scrollHeight * z);
     el.style.zoom = String(z);
+    // Measured again as it will print: a layout that lands exactly on the edge (a card wrapping to another row) can come out differently once the zoom is on.
+    const sheet = el.closest('.psheet');
+    const seen = () => { const ratio = sheet ? sheet.getBoundingClientRect().width / size.w || 1 : 1; return Math.max(el.getBoundingClientRect().height / ratio, el.scrollHeight * z); };
+    used = seen();
+    for (let i = 0; i < 40 && used > room + 0.5 && z > 0.34; i++) { // too tall: shrink a little more until everything is above the footer
+      z *= 0.97; el.style.zoom = String(z); el.style.width = `${size.w / z}px`; realign(el); used = seen();
+    }
     pagesCb.current(Math.max(1, Math.ceil((used + FOOT) / size.h)));
   }, [size.w, size.h, width, forceZ]);
   useLayoutEffect(() => { fit(); }, [fit]);
   useEffect(() => {
-    const el = body.current; if (!el) return;
+    const el = body.current; if (!el || frozen) return; // once the document is ready every page is left exactly as it is
     let t: ReturnType<typeof setTimeout> | null = null;
     const later = () => { if (t) clearTimeout(t); t = setTimeout(fit, 80); };
     const mo = new MutationObserver(later);
@@ -74,7 +101,7 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
     ro?.observe(el); Array.from(el.children).forEach((c) => ro?.observe(c));
     const late = [400, 1200, 3000].map((ms) => setTimeout(fit, ms)); // a last look once pictures have had time to arrive
     return () => { mo.disconnect(); ro?.disconnect(); late.forEach(clearTimeout); el.removeEventListener('load', later, true); if (t) clearTimeout(t); };
-  }, [fit]);
+  }, [fit, frozen]);
   return (
     <div className={`ppaper${landscape ? ' land' : ''}`}>
       <section className="psheet" data-sheet={id} style={{ width: size.w, minHeight: size.h }}>
@@ -134,9 +161,10 @@ function Toc({ period, sheets, starts, counts, total }: { period: Period; sheets
 export default function PrintDocument({ period, sheets, onReady, onTotal, title = 'Book Journal', name = '' }: { period: Period; sheets: SheetSpec[]; onReady(ready: boolean): void; onTotal?(pages: number): void; title?: string; name?: string }) {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [limit, setLimit] = useState(CHUNK);
+  const [frozen, setFrozen] = useState(false); // set once everything is laid out: from then on nothing is measured again, so nothing shifts
   const root = useRef<HTMLDivElement>(null);
   const [free, setFree] = useState<Record<string, number>>({});
-  const setFreeZ = useCallback((k: string, z: number) => setFree((f) => (f[k] !== undefined && Math.abs(f[k] - z) < 0.001 ? f : { ...f, [k]: z })), []);
+  const setFreeZ = useCallback((k: string, z: number) => setFree((f) => (f[k] !== undefined && Math.abs(f[k] - z) < 0.01 ? f : { ...f, [k]: z })), []);
   // Book logs all print with their covers the same size: the zoom the most crowded one needs, unless one is so crowded that it would shrink them all too far.
   const sameZ = useMemo(() => {
     const zs = sheets.filter((x) => x.type === 'bookLogs' && free[x.key] !== undefined).map((x) => free[x.key]);
@@ -148,16 +176,16 @@ export default function PrintDocument({ period, sheets, onReady, onTotal, title 
   const { starts, blankBefore, total } = lay;
   const label = periodLabel(period);
   useEffect(() => { onTotal?.(total); }, [total, onTotal]);
-  useEffect(() => { setLimit(CHUNK); onReady(false); }, [sheets]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setLimit(CHUNK); setFrozen(false); onReady(false); }, [sheets]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let stable = 0;
     const id = setInterval(() => {
       const el = root.current; if (!el) return;
       const shown = [...el.querySelectorAll<HTMLElement>('[data-sheet]')];
       const busy = shown.some((s) => /Loading\.\.\./.test(s.textContent ?? '') || [...s.querySelectorAll('img')].some((i) => !i.complete));
-      if (busy) { stable = 0; onReady(false); return; }
+      if (busy) { stable = 0; setFrozen(false); onReady(false); return; }
       if (++stable < 2) return;
-      if (limit < sheets.length) { setLimit((l) => l + CHUNK); stable = 0; } else onReady(true);
+      if (limit < sheets.length) { setLimit((l) => l + CHUNK); stable = 0; } else { onReady(true); setFrozen(true); }
     }, 350);
     return () => clearInterval(id);
   }, [limit, sheets.length, onReady]);
@@ -173,7 +201,7 @@ export default function PrintDocument({ period, sheets, onReady, onTotal, title 
         <Fragment key={s.key}>
           {blankBefore[i] && <Sheet id={`blank-${s.key}`} landscape={s.landscape} width={s.width} number={starts[i] - 1} left="" bare onPages={() => undefined} />}
           {i < limit ? (
-            <Sheet id={s.key} landscape={s.landscape} width={s.width} number={starts[i]} left={`${title.trim() || 'Book Journal'} · ${label}`} onPages={(n) => setCount(s.key, n)} forceZ={s.type === 'bookLogs' ? sameZ : undefined} onFree={s.type === 'bookLogs' ? (z) => setFreeZ(s.key, z) : undefined}>
+            <Sheet id={s.key} landscape={s.landscape} width={s.width} number={starts[i]} left={`${title.trim() || 'Book Journal'} · ${label}`} onPages={(n) => setCount(s.key, n)} forceZ={s.type === 'bookLogs' ? sameZ : undefined} frozen={frozen} onFree={s.type === 'bookLogs' ? (z) => setFreeZ(s.key, z) : undefined}>
               <SheetContent view={s.view} />
             </Sheet>
           ) : <div className="ppaper pending"><span className="muted">Getting page {starts[i]} ready...</span></div>}

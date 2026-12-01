@@ -12,7 +12,7 @@ export default function ImportPage() {
   const [tab, setTab] = useState<'books' | 'spreadsheet' | 'characters' | 'journal' | 'covers'>(first === 'covers' || first === 'spreadsheet' || first === 'characters' || first === 'journal' ? first : 'books');
   return (
     <section>
-      <h1 className="pagetitle">IMPORT <span className="muted small">from Notion, a spreadsheet of books, your journal pages, and covers from the web</span></h1>
+      <h1 className="pagetitle">IMPORT</h1>
       <div className="tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === 'books'} className={tab === 'books' ? 'tab on' : 'tab'} onClick={() => setTab('books')}>Books</button>
         <button type="button" role="tab" aria-selected={tab === 'spreadsheet'} className={tab === 'spreadsheet' ? 'tab on' : 'tab'} onClick={() => setTab('spreadsheet')}>Book list (CSV)</button>

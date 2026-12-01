@@ -26,7 +26,7 @@ export default function ReleasesPage() {
   }), [db, reload]);
   return (
     <section>
-      <h1 className="pagetitle">UPCOMING RELEASES <span className="muted small">Books you are waiting for, soonest first</span></h1>
+      <h1 className="pagetitle">UPCOMING RELEASES</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {data ? <ReleasesView upcoming={data.upcoming} justReleased={data.recent} covers={covers} today={today} act={act} /> : <p className="muted">Loading...</p>}
     </section>

@@ -7,6 +7,7 @@ import { readableOn } from '../../theme/themes';
 import ReadPicker from './ReadPicker';
 import StickerStaging, { type Staged } from './StickerStaging';
 import Blurb from './Blurb';
+import { usePrinting } from '../print/printContext';
 import LogoBar from './LogoBar';
 import type { LogoImage, LogoKind } from '../../repo/challengeLogos';
 import { useAlignedRows } from './alignRows';
@@ -305,6 +306,10 @@ export default function GridView({ challenge: c, covers, act }: { challenge: Cha
     onLater: at(k) < keys.length - 1 ? () => act.moveCard(k, keys[at(k) + 2] ?? null) : undefined,
   });
   const cols = (k: string) => c.layout.cols[k] ?? 0;
+  const printing = usePrinting();
+  // On paper the cards run biggest first, so the ones in a row are about as tall as each other and no card leaves a gap under it.
+  const size = (k: string) => (k === 'main' ? c.loose.length : c.groups.find((g) => g.id === k)?.slots.length ?? 0);
+  const shownKeys = printing && !split ? [...keys].sort((a, b) => size(b) - size(a)) : keys;
 
   const renderCard = (k: string) => {
     if (k === 'stickers') return (
@@ -389,7 +394,7 @@ export default function GridView({ challenge: c, covers, act }: { challenge: Cha
             </section>
           )}
         </>
-      ) : <div ref={cardsBox} className={`gcards${split ? ' split' : ''}`} style={{ ['--k' as string]: keys.length <= 3 ? 1 : keys.length <= 5 ? 2 : keys.length <= 6 ? 3 : 4 }}>{keys.map(renderCard)}</div>}
+      ) : <div ref={cardsBox} data-boost={split ? '' : undefined} className={`gcards${split ? ' split' : ''}`} style={{ ['--k' as string]: keys.length <= 3 ? 1 : keys.length <= 5 ? 2 : keys.length <= 6 ? 3 : 4 }}>{shownKeys.map(renderCard)}</div>}
       {c.total === 0 && !editing && <p className="muted">This challenge has no prompts yet. Choose Edit to add some.</p>}
       {picking && <ReadPicker prompt={picking.label} search={act.search} noteLabel={(picking.askNote ?? c.askNote) && act.note ? c.noteLabel : undefined} onClose={() => setPicking(null)} onPick={(readId, note) => { act.fill(picking.id, readId, note); setPicking(null); }} />}
     </div>

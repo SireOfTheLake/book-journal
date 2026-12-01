@@ -18,14 +18,14 @@ export function AuthorsPage() {
   const db = useDb();
   const [rows, setRows] = useState<repo.PersonListRow[] | null>(null);
   useEffect(() => { repo.listAuthors(db).then(setRows); }, [db]);
-  return <section><h1 className="pagetitle">AUTHORS <span className="muted small">Everyone whose books you have added</span></h1>{rows ? <PeopleListView kind="author" rows={rows} /> : <p className="muted">Loading...</p>}</section>;
+  return <section><h1 className="pagetitle">AUTHORS</h1>{rows ? <PeopleListView kind="author" rows={rows} /> : <p className="muted">Loading...</p>}</section>;
 }
 
 export function NarratorsPage() {
   const db = useDb();
   const [rows, setRows] = useState<repo.PersonListRow[] | null>(null);
   useEffect(() => { repo.listNarrators(db).then(setRows); }, [db]);
-  return <section><h1 className="pagetitle">NARRATORS <span className="muted small">Audiobook narrators you have listened to</span></h1>{rows ? <PeopleListView kind="narrator" rows={rows} /> : <p className="muted">Loading...</p>}</section>;
+  return <section><h1 className="pagetitle">NARRATORS</h1>{rows ? <PeopleListView kind="narrator" rows={rows} /> : <p className="muted">Loading...</p>}</section>;
 }
 
 export function AuthorPage() {

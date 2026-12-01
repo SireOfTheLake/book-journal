@@ -1508,14 +1508,15 @@ a.mention { color: var(--accent); font-weight: 600; text-decoration: none; } a.m
 .printdoc [data-card='series'] .serieshead .big { font-size: 18px; overflow-wrap: break-word; }
 
 /* Print: challenge pages. Cards run the full width; a challenge with many prompts gets small covers and no book titles so it fits one page. */
-.printdoc .gcards { gap: 8px; }
+.printdoc .gcards { gap: 8px; align-items: flex-start; } /* each card is only as tall as its own content */
 .printdoc .gcards > .gcard { --cell: 100px; --gap: 8px; --pad: 8px; width: auto; flex: 1 1 100%; }
 .printdoc .gcards.split > .gcard { flex: 1 1 0; }
 /* Stickers and covers: the same number of columns in each card, and each picture centred in its row, so both sit level. */
 .gcards.split .gslots, .gcards.split .stickersheet { align-items: center; }
-.printdoc .gcards.split .gslots, .printdoc .gcards.split .stickersheet { grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr)); }
+.printdoc .gcards.split .gslots, .printdoc .gcards.split .stickersheet { grid-template-columns: repeat(calc(var(--cols, 5) + var(--boost, 0)), minmax(0, 1fr)); } /* --boost: more columns when the page would not otherwise fit */
 /* Sub-category cards sit several to a row (the count comes from the page), and shrink to share it. */
-.printdoc .gcards:not(.split) > .gcard { flex: 1 1 calc((100% - (var(--k, 1) - 1) * 8px) / var(--k, 1)); min-width: 0; }
+.printdoc .gcards:not(.split) { display: grid; grid-template-columns: repeat(var(--k, 1), minmax(0, 1fr)); } /* a grid, so a card never drops to another row when widths round differently */
+.printdoc .gcards:not(.split) > .gcard { min-width: 0; width: auto; }
 .printdoc .gridpage.dense .gcards > .gcard { --cell: 70px; }
 .printdoc .gridpage.dense .gbook, .printdoc .gridpage.dense .plannedtag { display: none; }
 .printdoc .gridpage.dense .glabel { font-size: 10px; }
@@ -1623,3 +1624,12 @@ a.mention { color: var(--accent); font-weight: 600; text-decoration: none; } a.m
 .readch.planned .rcsticker { filter: grayscale(.8); opacity: .75; box-shadow: 0 0 0 2px var(--gc, var(--accent)) inset; border: 1px dashed var(--muted); }
 .readch .rccheck { position: absolute; right: -8px; bottom: -8px; width: 20px; height: 20px; border-radius: 50%; background: var(--gc, var(--accent)); color: #fff; font-style: normal; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
 .readch .rcmain { flex: 1 1 auto; min-width: 0; }
+
+/* Print: map challenges. The map sits at the left and the first few state tiles run down its right side, three across; the rest fill the width below. */
+.printdoc .usmapage { display: grid; grid-template-columns: repeat(calc(var(--tc, 12) + var(--boost, 0)), minmax(0, 1fr)); gap: 6px; align-items: start; }
+.printdoc .usmapage > * { grid-column: 1 / -1; }
+.printdoc .usmapage > .usmapcard { grid-column: 1 / span calc(var(--tc, 12) + var(--boost, 0) - 3); grid-row: 2 / span 3; }
+.printdoc .usmapage > .usmaptools { display: none; }
+.printdoc .usmapage > .stcards { display: contents; }
+.printdoc .usmapage .stcard { grid-column: auto; padding: 0; }
+.printdoc .usmap { max-height: none; }

@@ -15,7 +15,7 @@ export function UniversesPage() {
   useEffect(() => { repo.listUniverseRows(db).then(setRows).catch((e) => setError(String(e))); }, [db]);
   return (
     <section>
-      <h1 className="pagetitle">UNIVERSES <span className="muted small">Shared worlds, with their series and books</span></h1>
+      <h1 className="pagetitle">UNIVERSES</h1>
       {error && <div className="bcard warn" role="alert">{error}</div>}
       {rows ? <UniverseListView rows={rows} onCreate={async (n) => { try { nav(`/universes/${await repo.createUniverseNamed(db, n)}`); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }} /> : <p className="muted">Loading...</p>}
     </section>

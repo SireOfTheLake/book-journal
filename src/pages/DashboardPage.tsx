@@ -31,7 +31,7 @@ export default function DashboardPage({ fixed }: { fixed?: { tab: DashTab; month
   }, [db, year, month, tab]);
   return (
     <section>
-      <h1 className="pagetitle">DASHBOARD {year} <span className="muted small">Your reading, month by month</span></h1>
+      <h1 className="pagetitle">DASHBOARD {year}</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       <DashboardView tab={tab} setTab={setTab} year={year} month={month} setMonth={setMonth} d={d} y={y} today={today} />
     </section>

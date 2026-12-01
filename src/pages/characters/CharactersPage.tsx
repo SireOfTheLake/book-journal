@@ -13,7 +13,7 @@ export default function CharactersPage() {
   useEffect(() => { reload().catch((e) => setError(String(e))); }, [reload]);
   return (
     <section>
-      <h1 className="pagetitle">CHARACTERS <span className="muted small">Everyone in your books</span></h1>
+      <h1 className="pagetitle">CHARACTERS</h1>
       {error && <div className="bcard warn" role="alert">{error}</div>}
       {rows ? <CharacterListView rows={rows} onCreate={async (n) => { try { nav(`/characters/${await createCharacter(db, n)}`); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }} /> : <p className="muted">Loading...</p>}
     </section>

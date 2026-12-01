@@ -321,6 +321,7 @@ function DayLog({ log, act }: { log: BookLog; act: Actions }) {
   };
   return (
     <Card label="Day log" className="span4">
+      {log.entries.length === 0 && <span className="muted small noentries">No day log available</span>}
       {log.entries.map((e: DayEntry) => (
         <div className="entry" key={e.id}>
           <b>{e.entry_date}</b>
@@ -337,7 +338,6 @@ function DayLog({ log, act }: { log: BookLog; act: Actions }) {
         <input className="field grow" placeholder="Note" aria-label="Entry note" value={note} onChange={(e) => setNote(e.target.value)} />
         <button type="button" className="btn" onClick={add}>Add entry</button>
       </div>
-      <span className="muted small">Each value is where you got to by the end of that day. A date alone is a valid entry.</span>
     </Card>
   );
 }

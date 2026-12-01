@@ -23,7 +23,7 @@ export default function QuotesPage() {
   if (!flags.quotes) return <section><h1 className="pagetitle">QUOTES</h1><p className="muted">Quotes are switched off. Turn them on in Settings, under Features.</p></section>;
   return (
     <section>
-      <h1 className="pagetitle">QUOTES <span className="muted small">Passages worth keeping</span></h1>
+      <h1 className="pagetitle">QUOTES</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       <div className="bltools">
         <input className="field search2" placeholder="Search quotes, titles or authors" aria-label="Search quotes" value={query} onChange={(e) => setQuery(e.target.value)} />

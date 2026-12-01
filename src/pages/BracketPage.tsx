@@ -20,7 +20,7 @@ export default function BracketPage() {
   }, [db, year, reload]);
   return (
     <section>
-      <h1 className="pagetitle">BOOK BRACKET <span className="muted small">Journal {year}, best of month, quarter, half-year, and year</span></h1>
+      <h1 className="pagetitle">BOOK BRACKET</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {bracket ? <BracketView bracket={bracket} act={act} /> : <p className="muted">Loading...</p>}
     </section>

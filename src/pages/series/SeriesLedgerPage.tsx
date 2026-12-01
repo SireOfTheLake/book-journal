@@ -13,7 +13,7 @@ export default function SeriesLedgerPage() {
   useEffect(() => { reload().catch((e) => setError(String(e))); }, [reload]);
   return (
     <section>
-      <h1 className="pagetitle">SERIES LEDGER <span className="muted small">Every series at a glance</span></h1>
+      <h1 className="pagetitle">SERIES LEDGER</h1>
       {error && <div className="bcard warn" role="alert">{error}</div>}
       {rows ? <LedgerView rows={rows} onCreate={async (t) => { try { nav(`/series/${await createSeries(db, t)}`); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } }} /> : <p className="muted">Loading...</p>}
     </section>

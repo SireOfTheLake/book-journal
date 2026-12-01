@@ -30,7 +30,7 @@ export default function CalendarPage({ fixedMonth }: { fixedMonth?: number } = {
 
   return (
     <section>
-      <h1 className="pagetitle">CALENDAR <span className="muted small">Journal {year}, hover a day for details</span></h1>
+      <h1 className="pagetitle">CALENDAR</h1>
       {error && <div className="bcard warn" role="alert">{error}</div>}
       {data ? (
         <CalendarView data={data} today={today} canPrev={month > 1} canNext={month < 12}

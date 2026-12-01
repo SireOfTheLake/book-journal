@@ -55,7 +55,7 @@ export default function MapView({ challenge: c, covers = {}, act }: { challenge:
   const unplaced = limited ? slots.filter((s) => s.fill && !s.label).length : 0;
   const what = limited ? `${filled} of ${slots.length} boxes` : `${filled} of ${slots.length} ${region.plural}`;
   return (
-    <div className="gridpage usmapage" style={{ ['--cc' as string]: c.color }}>
+    <div className="gridpage usmapage" data-boost="" style={{ ['--cc' as string]: c.color }}>
       <div className="gtop">
         <div className="gtitle">
           {editing ? <SaveText value={c.name} label="Challenge name" onSave={act.rename} className="field big" /> : <h2 className="pagetitle small2">{c.name}</h2>}

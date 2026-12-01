@@ -12,7 +12,7 @@ export default function MonthChartPage() {
   useEffect(() => { setMonths(null); getMonthChart(db, year).then(setMonths, (e) => setError(String(e))); }, [db, year]);
   return (
     <section>
-      <h1 className="pagetitle">MONTH CHART <span className="muted small">Journal {year}, books finished per month</span></h1>
+      <h1 className="pagetitle">MONTH CHART</h1>
       {error && <div className="bcard warn" role="alert">{error}</div>}
       {months ? <MonthChartView months={months} year={year} /> : <p className="muted">Loading...</p>}
     </section>

@@ -16,7 +16,7 @@ export default function ChallengeTrackerSheet() {
   useEffect(() => { listChallenges(db, year).then(setList, () => setList([])); }, [db, year]);
   return (
     <section>
-      <h1 className="pagetitle">CHALLENGE TRACKER <span className="muted small">Journal {year}</span></h1>
+      <h1 className="pagetitle">CHALLENGE TRACKER</h1>
       {!list ? <p className="muted">Loading...</p> : list.length === 0 ? <p className="muted">No challenges this year.</p> : (
         <div className="chalgrid">
           {list.map((c) => (

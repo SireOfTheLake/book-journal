@@ -31,7 +31,7 @@ export default function OverviewPage() {
   }, [db, year, reload]);
   return (
     <section>
-      <h1 className="pagetitle">JOURNAL {year} <span className="muted small">Goals, series, and streaks for the year</span></h1>
+      <h1 className="pagetitle">JOURNAL {year}</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {o ? <OverviewView o={o} lists={lists} act={act} /> : <p className="muted">Loading...</p>}
     </section>

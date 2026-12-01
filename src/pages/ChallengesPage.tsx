@@ -57,7 +57,7 @@ export default function ChallengesPage() {
   useEffect(() => { setList(null); reload().catch((e) => setError(String(e))); }, [reload]);
   return (
     <section>
-      <h1 className="pagetitle">CHALLENGES <span className="muted small">Journal {year}</span></h1>
+      <h1 className="pagetitle">CHALLENGES</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {list ? <ChallengesView year={year} list={list} banks={banks} onDelete={async (id) => { try { await deleteChallenge(db, id); await reload(); } catch (e) { setError(String(e)); } }}
         onNewBank={async (name, prompts) => { await createBank(db, name, prompts); await reload(); }}

@@ -44,7 +44,7 @@ export default function ShelfPage() {
 
   return (
     <section>
-      <h1 className="pagetitle">TBR &amp; UP NEXT <span className="muted small">What you plan to read</span></h1>
+      <h1 className="pagetitle">TBR &amp; UP NEXT</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {books ? <ShelfView key={params.toString()} initialAdvanced={initialAdvanced} books={books} covers={covers} requestCovers={requestCovers} act={act} /> : <p className="muted">Loading...</p>}
     </section>

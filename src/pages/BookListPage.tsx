@@ -27,7 +27,7 @@ export default function BookListPage() {
 
   return (
     <section>
-      <h1 className="pagetitle">BOOK LIST <span className="muted small">Journal {year}, newest first</span></h1>
+      <h1 className="pagetitle">BOOK LIST</h1>
       {error && <div className="bcard warn" role="alert">{error} <button type="button" className="mini" onClick={() => setError(null)}>Dismiss</button></div>}
       {data ? <BookListView data={data} year={year} act={act} /> : <p className="muted">Loading...</p>}
     </section>

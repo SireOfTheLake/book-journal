@@ -61,7 +61,7 @@ export function paginate(costs: number[], budget: number): number[][] {
   if (cur.length) pages.push(cur);
   return pages;
 }
-export const LEDGER_BUDGET = 22, MARKS_PER_LINE = 22, QUOTE_BUDGET = 52;
+export const LEDGER_BUDGET = 24, MARKS_PER_LINE = 22, QUOTE_BUDGET = 52;
 export const ledgerCost = (marks: number) => 1 + Math.max(0, Math.ceil(marks / MARKS_PER_LINE) - 1) * 0.8;
 export const quoteCost = (q: { chars: number; newBook: boolean }) => 1.5 + Math.ceil(q.chars / 105) * 1.15 + (q.newBook ? 1.7 : 0);
 

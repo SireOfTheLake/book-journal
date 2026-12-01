@@ -1,3 +1,4 @@
+import { alignRows } from '../challenges/alignRows';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { layoutPages, periodLabel, shortPeriodLabel, tocSections, type Period, type SheetSpec } from '../../domain/printPlan';
 import { monthColor } from '../../domain/months';
@@ -10,6 +11,9 @@ const FOOT = 24;
 const CHUNK = 6; // pages are drawn a few at a time, so a year of books does not ask the database for everything at once
 
 /** One sheet of paper. Its content is laid out wide enough to fill the paper once shrunk, and shrunk only as much as it needs to fit; very long pages carry on to extra sheets. */
+/** Sticker challenges show stickers and books as two cards whose rows are matched in pixels: redo that for the current width. */
+const realign = (root: HTMLElement) => root.querySelectorAll<HTMLElement>('.gcards.split').forEach((box) => alignRows(box.querySelector('.stickersheet'), box.querySelector('.gcard.main .gslots')));
+
 function Sheet({ id, landscape, width, number, left, onPages, children, bare, forceZ, onFree }: { id: string; landscape: boolean; width: number; number: number; left: string; onPages(n: number): void; children?: ReactNode; bare?: boolean; forceZ?: number; onFree?(z: number): void }) {
   const body = useRef<HTMLDivElement>(null);
   const size = landscape ? PAGE.landscape : PAGE.portrait;
@@ -28,6 +32,7 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
     const tall = (z: number) => { // the height the page would take at this zoom, or Infinity when something is wider than the page
       const w = size.w / z;
       el.style.width = `${w}px`;
+      realign(el); // sticker and book rows are matched in pixels, so they have to be measured again for this width
       if (el.scrollWidth > w + 1) return Infinity;
       return el.scrollHeight * z;
     };
@@ -49,6 +54,8 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
     if (forceZ !== undefined && forceZ < z - 0.001) { // pages of one kind print at one size: the smallest any of them needs
       z = forceZ; el.style.width = `${size.w / z}px`; used = el.scrollHeight * z;
     }
+    realign(el);
+    used = Math.max(used, el.scrollHeight * z);
     el.style.zoom = String(z);
     pagesCb.current(Math.max(1, Math.ceil((used + FOOT) / size.h)));
   }, [size.w, size.h, width, forceZ]);
@@ -61,7 +68,12 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
     mo.observe(el, { childList: true, subtree: true, characterData: true });
     el.addEventListener('load', later, true);
     void document.fonts?.ready.then(later);
-    return () => { mo.disconnect(); el.removeEventListener('load', later, true); if (t) clearTimeout(t); };
+    // Anything that changes the page's height after it was fitted (a cover that finishes loading, a row that grows) needs a new fit.
+    let seen = el.scrollHeight;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (Math.abs(el.scrollHeight - seen) > 1) { seen = el.scrollHeight; later(); } }) : null;
+    ro?.observe(el); Array.from(el.children).forEach((c) => ro?.observe(c));
+    const late = [400, 1200, 3000].map((ms) => setTimeout(fit, ms)); // a last look once pictures have had time to arrive
+    return () => { mo.disconnect(); ro?.disconnect(); late.forEach(clearTimeout); el.removeEventListener('load', later, true); if (t) clearTimeout(t); };
   }, [fit]);
   return (
     <div className={`ppaper${landscape ? ' land' : ''}`}>

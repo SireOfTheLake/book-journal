@@ -7,6 +7,7 @@ import { isMapId, isUsTerritory, type BonusMode, type MapId } from '../domain/ma
 import { bingoLines, normalizePalette } from '../domain/bingo';
 import { moveBefore, resolveLayout, serializeLayout, shuffled, MAX_COLS, type Layout } from '../domain/challengeLayout';
 import { newId } from '../domain/ids';
+import { listChallengeLogos, type ChallengeLogos } from './challengeLogos';
 import { pickMapColor } from '../domain/usMap';
 import { mapPlaces } from '../domain/maps';
 import { loadMap, syncBonusBoxes } from './mapBoxes';
@@ -17,7 +18,7 @@ const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 export type ChallengeKind = 'grid' | 'sticker' | 'bingo';
 
 export interface Bonus { done: number; total: number } // bonus places on a map: how many you have read, and how many there are
-export interface ChallengeSummary extends Tracker { id: string; name: string; kind: ChallengeKind; color: string | null; published: boolean; word: boolean; pyramid?: boolean; usMap: boolean; bonus: Bonus | null; limited: boolean; activeFrom: string | null; activeUntil: string | null; categoryId: string | null } // usMap = a US map challenge (a Grid of the 50 states); word = a Word Builder (a kind of Sticker challenge)
+export interface ChallengeSummary extends Tracker { logos?: ChallengeLogos; id: string; name: string; kind: ChallengeKind; color: string | null; published: boolean; word: boolean; pyramid?: boolean; usMap: boolean; bonus: Bonus | null; limited: boolean; activeFrom: string | null; activeUntil: string | null; categoryId: string | null } // usMap = a US map challenge (a Grid of the 50 states); word = a Word Builder (a kind of Sticker challenge)
 export interface SlotFill { read_id: string; book_id: string; title: string; authors: string | null; status: string }
 export interface Slot { id: string; is_bonus: boolean; is_optional: boolean; label: string; position: number; group_id: string | null; art: string | null; color: string | null; is_free: boolean; bank_prompt_id: string | null; fill: SlotFill | null; askNote: boolean | null; note: string | null } // askNote: true / false = this prompt decides, null = follows the challenge; note = what you wrote for the book on it
 // ---------- date window (a seasonal board shows on Home while it is in season) ----------
@@ -28,7 +29,7 @@ export async function setActiveWindow(db: Db, challengeId: string, from: string 
   if (f && u && f > u) throw new Error('The window cannot end before it starts.');
   await db.execute('UPDATE challenge SET active_from = ?, active_until = ? WHERE id = ? AND deleted_at IS NULL', [f, u, challengeId]);
 }
-export interface InSeason { id: string; name: string; kind: ChallengeKind; color: string | null; year: number; from: string | null; until: string | null; done: number; total: number }
+export interface InSeason { id: string; name: string; kind: ChallengeKind; color: string | null; year: number; from: string | null; until: string | null; done: number; total: number; logos?: ChallengeLogos }
 // Published challenges whose window includes `today` (a challenge with no dates is never "in season").
 export async function listInSeason(db: Db, today: string): Promise<InSeason[]> {
   const rows = await db.select<{ id: string; year: number; from: string | null; until: string | null }>(
@@ -37,7 +38,7 @@ export async function listInSeason(db: Db, today: string): Promise<InSeason[]> {
        AND (c.active_from IS NULL OR c.active_from <= ?) AND (c.active_until IS NULL OR c.active_until >= ?) ORDER BY c.active_until IS NULL, c.active_until, c.sort_order, c.rowid`, [today, today]);
   if (!rows.length) return [];
   const all = new Map((await Promise.all([...new Set(rows.map((r) => r.year))].map((y) => listChallenges(db, y)))).flat().map((c) => [c.id, c]));
-  return rows.flatMap((r) => { const c = all.get(r.id); return c ? [{ id: r.id, name: c.name, kind: c.kind, color: c.color, year: r.year, from: r.from, until: r.until, done: c.done, total: c.total }] : []; });
+  return rows.flatMap((r) => { const c = all.get(r.id); return c ? [{ id: r.id, name: c.name, kind: c.kind, color: c.color, year: r.year, from: r.from, until: r.until, done: c.done, total: c.total, logos: c.logos }] : []; });
 }
 export interface StartingSoon { id: string; name: string; from: string; days: number; published: boolean }
 // Bingo boards that start within the next `withinDays` days (a draft counts too: it is a reminder to publish it).
@@ -55,6 +56,7 @@ export interface BingoInfo { published: boolean; palette: string[]; bankId: stri
 export const countsTowardTracker = (_s: { is_free: boolean; label: string; art: string | null }) => true;
 export interface Group { id: string; name: string; color: string; slots: Slot[] }
 export interface Challenge extends Tracker {
+  logos: ChallengeLogos;
   id: string; name: string; kind: ChallengeKind; color: string; year: number; activeFrom: string | null; activeUntil: string | null; pyramid: boolean;
   bingo: BingoInfo | null; layout: Layout; groups: Group[]; loose: Slot[]; // loose = prompts that belong to the main category only
   usMap: boolean; mapRegion: MapId | null; bonusMode: BonusMode; territoryMode: BonusMode; mapLimit: number | null; australia: boolean; ukSplit: boolean; extras: boolean; bonus: Bonus | null; // usMap = any map challenge; mapLimit: "complete after N" with N boxes
@@ -75,7 +77,8 @@ export async function listChallenges(db: Db, year: number): Promise<ChallengeSum
        ${DONE_SQL} AS done
      FROM challenge c JOIN journal_year y ON y.id = c.journal_year_id
      WHERE y.year = ? AND y.deleted_at IS NULL AND c.deleted_at IS NULL ORDER BY c.sort_order, c.created_at, c.rowid`, [year]);
-  return rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, color: r.color, published: !!r.published, word: !!r.word, pyramid: !!r.pyramid, usMap: !!r.usMap, limited: r.limit !== null, activeFrom: r.af, activeUntil: r.au, categoryId: r.categoryId, bonus: r.bonusTotal > 0 ? { done: r.bonusDone, total: r.bonusTotal } : null, ...tracker(r.done, r.total) }));
+  const logos = await listChallengeLogos(db);
+  return rows.map((r) => ({ logos: logos.get(r.id), id: r.id, name: r.name, kind: r.kind, color: r.color, published: !!r.published, word: !!r.word, pyramid: !!r.pyramid, usMap: !!r.usMap, limited: r.limit !== null, activeFrom: r.af, activeUntil: r.au, categoryId: r.categoryId, bonus: r.bonusTotal > 0 ? { done: r.bonusDone, total: r.bonusTotal } : null, ...tracker(r.done, r.total) }));
 }
 
 export async function getChallenge(db: Db, id: string): Promise<Challenge | null> {
@@ -119,6 +122,7 @@ export async function getChallenge(db: Db, id: string): Promise<Challenge | null
   const bingoGoalSet = c.kind === 'bingo' && c.bingo_goal !== null;
   const canReveal = generic && c.kind === 'sticker' && !c.stickers_revealed && !allowBonus && !hasOptional && counted.length > c.required_count! && done >= c.required_count!;
   return {
+    logos: (await listChallengeLogos(db, id)).get(id) ?? { large: null, wide: null, square: null },
     id: c.id, pyramid: !!c.pyramid, activeFrom: c.active_from, activeUntil: c.active_until, name: c.name, kind: c.kind, color: c.color && isHexColor(c.color) ? c.color : accentAt(0), year: c.year, layout: resolveLayout(c.kind, groups.map((g) => g.id), c.layout),
     groups: groups.map((g, i) => ({ id: g.id, name: g.name, color: g.color && isHexColor(g.color) ? g.color : accentAt(i + 1), slots: slots.filter((s) => s.group_id === g.id) })),
     loose: slots.filter((s) => !s.group_id || !groups.some((g) => g.id === s.group_id)),
@@ -578,18 +582,20 @@ export async function shufflePrompts(db: Db, challengeId: string, groupId: strin
 
 // ---------- challenges on the Book Log ----------
 // A read can count toward several challenges, but fills only one prompt in each.
-export interface ReadChallenge { challenge_id: string; name: string; kind: ChallengeKind; color: string | null; year: number; slot_id: string; label: string; group: string | null; done: number; total: number; word: boolean; planned: boolean; note: string | null }
+export interface ReadChallenge { challenge_id: string; name: string; kind: ChallengeKind; color: string | null; year: number; slot_id: string; label: string; group: string | null; done: number; total: number; word: boolean; planned: boolean; note: string | null; art?: string | null; logos?: ChallengeLogos }
 
 export async function listReadChallenges(db: Db, readId: string): Promise<ReadChallenge[]> {
-  const rows = await db.select<{ challenge_id: string; name: string; kind: ChallengeKind; color: string | null; year: number; slot_id: string; label: string; position: number; group: string | null; word: number; rstatus: string; note: string | null }>(
+  const rows = await db.select<{ challenge_id: string; name: string; kind: ChallengeKind; color: string | null; year: number; slot_id: string; label: string; position: number; group: string | null; word: number; rstatus: string; note: string | null; art: string | null }>(
     `SELECT k.note AS note, (SELECT r.status FROM read r WHERE r.id = k.read_id) AS rstatus, c.word_builder AS word, c.id AS challenge_id, c.name AS name, c.kind AS kind, c.color AS color, y.year AS year, s.id AS slot_id, s.label AS label, s.position AS position,
-       (SELECT g.name FROM challenge_group g WHERE g.id = s.group_id AND g.deleted_at IS NULL) AS "group"
+       (SELECT g.name FROM challenge_group g WHERE g.id = s.group_id AND g.deleted_at IS NULL) AS "group",
+       (SELECT i.file_path FROM image i WHERE i.id = s.art_image_id AND i.deleted_at IS NULL AND i.file_path <> '') AS art
      FROM challenge_completion k JOIN challenge_slot s ON s.id = k.slot_id AND s.deleted_at IS NULL
        JOIN challenge c ON c.id = k.challenge_id AND c.deleted_at IS NULL JOIN journal_year y ON y.id = c.journal_year_id
      WHERE k.read_id = ? AND k.deleted_at IS NULL AND ${SHOWN_SQL} ORDER BY y.year DESC, c.sort_order, c.created_at, c.rowid`, [readId]);
   if (!rows.length) return [];
   const progress = new Map((await listChallengesAnyYear(db)).map((c) => [c.id, c]));
-  return rows.map(({ rstatus, ...r }) => ({ ...r, planned: rstatus !== 'finished', word: !!r.word, label: r.label || `Square ${r.position + 1}`, done: progress.get(r.challenge_id)?.done ?? 0, total: progress.get(r.challenge_id)?.total ?? 0 }));
+  const logos = await listChallengeLogos(db);
+  return rows.map(({ rstatus, ...r }) => ({ ...r, logos: logos.get(r.challenge_id), planned: rstatus !== 'finished', word: !!r.word, label: r.label || `Square ${r.position + 1}`, done: progress.get(r.challenge_id)?.done ?? 0, total: progress.get(r.challenge_id)?.total ?? 0 }));
 }
 
 async function listChallengesAnyYear(db: Db) {

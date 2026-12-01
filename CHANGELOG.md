@@ -2,7 +2,29 @@
 
 Every release, newest first. Notes for the next release are written in changelog/unreleased and filed here by "npm run release".
 
-<!-- merged: r001 r002 r003 r004 r005 r006 r007 r008 r009 r010 r011 r012 r013 r014 r015 r016 r017 r018 r019 r020 r021 r022 r023 r024 r025 r026 r027 r028 r029 r030 r031 r032 r033 r034 r035 r036 r037 r038 r039 r040 r041 r042 r043 r044 r045 r046 r047 r048 r049 r050 r051 r052 r053 r054 r055 r056 r057 r058 r059 r060 r061 r062 r063 r064 r065 r066 r067 r068 r069 r070 r071 r072 r073 r074 r075 r076 r077 r078 r079 r080 r081 r082 r083 -->
+<!-- merged: r001 r002 r003 r004 r005 r006 r007 r008 r009 r010 r011 r012 r013 r014 r015 r016 r017 r018 r019 r020 r021 r022 r023 r024 r025 r026 r027 r028 r029 r030 r031 r032 r033 r034 r035 r036 r037 r038 r039 r040 r041 r042 r043 r044 r045 r046 r047 r048 r049 r050 r051 r052 r053 r054 r055 r056 r057 r058 r059 r060 r061 r062 r063 r064 r065 r066 r067 r068 r069 r070 r071 r072 r073 r074 r075 r076 r077 r078 r079 r080 r081 r082 r083 r084 -->
+
+## 0.6.0 — 2026-12-01
+
+### New
+- [Desktop] Home has a "Finished books to complete" list: finished reads that are missing a Format, Source or Rating, each linking to its Book Log.
+- [Desktop] Challenges can have logos: upload a large logo (any shape), a small landscape logo and a square logo from Edit on the challenge page.
+- [Desktop] Challenge logos show at the top of the challenge, on the Challenges tracker and its printed page, beside seasonal challenges on Home, and on the Book Log.
+- [Database] Database version 41 adds the three logo pictures to challenges. Rerun the Supabase setup so syncing keeps working.
+
+### Improved
+- [Desktop] On the Book Log, each challenge a read counts toward is a stamp card: its logo, the sticker for the prompt (with a check once the book is read), and the prompt. With no sticker it just lists the prompt.
+- [Desktop] Printed pages now always fit inside the page: a page too wide for the paper is shrunk to fit, and the content fills the full page width.
+- [Desktop] Printed dashboards lay the challenges out in several columns, so the month and year dashboards fit one page.
+- [Desktop] In a printed journal every book log uses the same size, with covers the same size throughout.
+- [Desktop] Printed Point of View boxes read 1, 2 or 3+ instead of Multi, and the Combo chip is a rounded square.
+- [Desktop] Printed sticker challenges have the same number of columns for stickers and covers, with each sticker centred beside its cover.
+- [Desktop] Printed Rainbow Reads and other multi-category challenges use smaller cards several to a row and fit one page; the United States of Stories map is shrunk to fit.
+- [Desktop] The Contents page lists each challenge under Challenge Logs.
+- [Desktop] Printed series logs spread their books across the page width, and books finished in the printed month get a ribbon and frame.
+
+### Fixed
+- [Desktop] The Series Ledger no longer shows the legend line.
 
 ## 0.5.19 — 2026-11-27
 

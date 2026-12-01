@@ -12,6 +12,7 @@ import WordView, { type WordActions } from './challenges/WordView';
 import * as words from '../repo/words';
 import * as usmap from '../repo/usmap';
 import MapView, { type MapActions } from './challenges/MapView';
+import { setChallengeLogo } from '../repo/challengeLogos';
 import GridView, { type GridActions } from './challenges/GridView';
 
 export default function ChallengePage() {
@@ -35,7 +36,7 @@ export default function ChallengePage() {
     return {
       fill: (s, r, note) => run(async () => { await repo.fillSlot(db, s, r); if (note) await repo.setPromptNote(db, s, note); }), clear: (s) => run(() => repo.clearSlot(db, s)),
       search: (q, n) => repo.searchReads(db, id, q, 30, n),
-      describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), rename: (n) => run(() => repo.renameChallenge(db, id, n)), color: (h) => run(() => repo.setChallengeColor(db, id, h)),
+      describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), setLogo: (k, img) => run(() => setChallengeLogo(db, id, k, img)), rename: (n) => run(() => repo.renameChallenge(db, id, n)), color: (h) => run(() => repo.setChallengeColor(db, id, h)),
       remove: () => { repo.deleteChallenge(db, id).then(() => nav('/journal/challenges'), (e) => setError(String(e))); },
       addGroup: (n) => run(() => repo.addGroup(db, id, n)), renameGroup: (g, n) => run(() => repo.renameGroup(db, g, n)),
       groupColor: (g, h) => run(() => repo.setGroupColor(db, g, h)), removeGroup: (g) => run(() => repo.deleteGroup(db, g)),
@@ -55,7 +56,7 @@ export default function ChallengePage() {
     const run = async (fn: () => Promise<unknown>) => { try { await fn(); await reload(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } };
     return {
       fill: (s, r) => run(() => repo.fillSlot(db, s, r)), clear: (s) => run(() => repo.clearSlot(db, s)), search: (q, n) => repo.searchReads(db, id, q, 30, n),
-      describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), rename: (n) => run(() => repo.renameChallenge(db, id, n)),
+      describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), setLogo: (k, img) => run(() => setChallengeLogo(db, id, k, img)), rename: (n) => run(() => repo.renameChallenge(db, id, n)),
       remove: () => { repo.deleteChallenge(db, id).then(() => nav('/journal/challenges'), (e) => setError(String(e))); },
       publish: () => run(() => bingo.publishBingo(db, id)), regenerate: () => run(() => bingo.regenerateBoard(db, id)),
       setText: (s, t) => run(() => bingo.setSquareText(db, s, t)), setImage: (s, f) => run(async () => bingo.setSquareImage(db, s, f ? await fileToSquare(f) : null)),
@@ -69,7 +70,7 @@ export default function ChallengePage() {
     const run = async (fn: () => Promise<unknown>) => { try { await fn(); await reload(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } };
     return {
       addWord: (r, w) => run(() => words.setWord(db, id, r, w)), clear: (s) => run(() => repo.clearSlot(db, s)), renameWord: (s, w) => run(() => repo.renamePrompt(db, s, w)),
-      search: (q, n) => repo.searchReads(db, id, q, 30, n), describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), rename: (n) => run(() => repo.renameChallenge(db, id, n)), color: (h) => run(() => repo.setChallengeColor(db, id, h)),
+      search: (q, n) => repo.searchReads(db, id, q, 30, n), describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), setLogo: (k, img) => run(() => setChallengeLogo(db, id, k, img)), rename: (n) => run(() => repo.renameChallenge(db, id, n)), color: (h) => run(() => repo.setChallengeColor(db, id, h)),
       theme: (t) => run(() => words.setWordSettings(db, id, { theme: t })), target: (n) => run(() => words.setWordSettings(db, id, { target: n })),
       allowBonus: (on) => run(() => words.setWordSettings(db, id, { allowBonus: on })), bonusLimit: (n) => run(() => words.setWordSettings(db, id, { bonusLimit: n })), presets: (list) => run(() => words.addPresetWords(db, id, list)),
       setLetter: async (l, f) => { try { await words.setLetter(db, id, l, await fileToDataUrl(f, 300)); await reload(); } catch (e) { setError(e instanceof Error ? e.message : String(e)); } },
@@ -90,7 +91,7 @@ export default function ChallengePage() {
       ukSplit: (on) => run(() => usmap.setUkSplit(db, id, on)),
       australia: (on) => run(() => usmap.setAustralia(db, id, on)),
       limit: (n) => run(async () => { const lost = await usmap.setMapLimit(db, id, n); if (lost) setError(`${lost} ${lost === 1 ? 'book was' : 'books were'} in boxes without a place and ${lost === 1 ? 'was' : 'were'} taken off this challenge.`); }),
-      describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), rename: (n) => run(() => repo.renameChallenge(db, id, n)), color: (h) => run(() => repo.setChallengeColor(db, id, h)),
+      describe: (t) => run(() => repo.setChallengeDescription(db, id, t)), setLogo: (k, img) => run(() => setChallengeLogo(db, id, k, img)), rename: (n) => run(() => repo.renameChallenge(db, id, n)), color: (h) => run(() => repo.setChallengeColor(db, id, h)),
       remove: () => { repo.deleteChallenge(db, id).then(() => nav('/journal/challenges'), (e) => setError(String(e))); },
     };
   }, [db, id, nav, reload]);

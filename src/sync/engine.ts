@@ -174,7 +174,10 @@ async function pullTable(ctx: Ctx, t: TableInfo, transport: Transport): Promise<
 /** Sticker art (challenge slots, word letters, Bingo prompts) is large and only the desktop uses it, so its picture data never leaves this computer. */
 export const STICKER_IMAGE_IDS_SQL = `SELECT art_image_id AS id FROM challenge_slot WHERE art_image_id IS NOT NULL
   UNION SELECT image_id FROM challenge_letter WHERE image_id IS NOT NULL
-  UNION SELECT image_id FROM bingo_prompt WHERE image_id IS NOT NULL`;
+  UNION SELECT image_id FROM bingo_prompt WHERE image_id IS NOT NULL
+  UNION SELECT logo_large_id FROM challenge WHERE logo_large_id IS NOT NULL
+  UNION SELECT logo_wide_id FROM challenge WHERE logo_wide_id IS NOT NULL
+  UNION SELECT logo_square_id FROM challenge WHERE logo_square_id IS NOT NULL`;
 
 async function pushTable(ctx: Ctx, t: TableInfo, transport: Transport): Promise<number> {
   const markKey = `sync_push:${t.name}`;

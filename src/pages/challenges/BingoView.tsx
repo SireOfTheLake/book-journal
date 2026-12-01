@@ -5,12 +5,15 @@ import BingoTile from './BingoTile';
 import ReadPicker from './ReadPicker';
 import SquareEditor, { type AvailablePrompt, type SquareActions } from './SquareEditor';
 import Blurb from './Blurb';
+import LogoBar from './LogoBar';
+import type { LogoImage, LogoKind } from '../../repo/challengeLogos';
 import ColorField from '../../ui/ColorField';
 import ActiveWindow, { windowText } from './ActiveWindow';
 import TrackerBar from './TrackerBar';
 
 export interface BingoActions extends SquareActions {
   describe?(text: string): void;
+  setLogo?(kind: LogoKind, image: LogoImage | null): void;
   fill(slotId: string, readId: string): void;
   clear(slotId: string): void;
   search(query: string, seriesLen?: number | null): Promise<Candidate[]>;
@@ -74,6 +77,7 @@ export default function BingoView({ challenge: c, covers, available, act }: { ch
           : <button type="button" className={`btn${toggled ? ' on' : ''}`} aria-pressed={toggled} onClick={() => setToggled((e) => !e)}>{toggled ? 'Done editing' : 'Edit'}</button>}
       </div>
       {windowText(c.activeFrom, c.activeUntil) && <p className="muted small activetext">Active on Home: {windowText(c.activeFrom, c.activeUntil)}</p>}
+      <LogoBar logos={c.logos} editing={editing} onSet={act.setLogo} />
       <Blurb text={c.description} editing={editing} onSave={act.describe} />
       {draft && <div className="bcard"><span>This board is a draft. Click any square to change its words, picture or color, swap it for another prompt, or randomize every prompt from the bank. Publish it when you are happy, then click squares to add books.</span></div>}
       {editing && (

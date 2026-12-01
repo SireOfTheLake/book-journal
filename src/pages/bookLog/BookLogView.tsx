@@ -381,6 +381,7 @@ function useBookLayout(book: { id: string; shelf: string | null }): BookLayout {
 
 export default function BookLogView({ log, lists, act, neighbors, challenges, quotes }: { log: BookLog; lists: Lists; act: Actions; neighbors?: Neighbors; challenges?: ChallengeInfo; quotes?: { items: Quote[]; act: QuoteActions } }) {
   const { book, read } = log;
+  const printing = usePrinting();
   // An Up Next book has a placeholder read (paused, no dates) so it can have a format, source and reason before it is started.
   const planned = !!read && !!book.shelf && read.status === 'on_hold' && !read.start_date && !read.finish_date;
   const inProgress = !!read && (read.status === 'reading' || read.status === 'on_hold') && !book.shelf;
@@ -447,7 +448,7 @@ export default function BookLogView({ log, lists, act, neighbors, challenges, qu
       );
       case 'pov': return (
         <Card label="Point of view">
-          <Seg label="POV" value={book.pov} onChange={(v) => act.updateBook({ pov: v })} options={[{ value: 'single', label: 'Single' }, { value: 'dual', label: 'Dual' }, { value: 'multi', label: 'Multi' }]} />
+          <Seg label="POV" value={book.pov} onChange={(v) => act.updateBook({ pov: v })} options={[{ value: 'single', label: printing ? '1' : 'Single' }, { value: 'dual', label: printing ? '2' : 'Dual' }, { value: 'multi', label: printing ? '3+' : 'Multi' }]} />
           <span className="lbl2">Perspective</span>
           <Seg label="Perspective" value={book.perspective} onChange={(v) => act.updateBook({ perspective: v })} options={[{ value: '1st', label: '1st' }, { value: '2nd', label: '2nd' }, { value: '3rd', label: '3rd' }]} />
         </Card>

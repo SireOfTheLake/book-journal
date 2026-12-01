@@ -1,3 +1,4 @@
+import ChallengeLogo from '../../ui/ChallengeLogo';
 import { useEffect, useState } from 'react';
 import { useDb } from '../../db/DbContext';
 import { accentAt } from '../../domain/challenges';
@@ -20,6 +21,7 @@ export default function ChallengeTrackerSheet() {
         <div className="chalgrid">
           {list.map((c) => (
             <div key={c.id} className="bcard chalcard" style={{ ['--gc' as string]: c.color ?? accentAt(0) }}>
+              <ChallengeLogo logos={c.logos} want="wide" />
               <span className="gname-sm">{c.name}</span>
               <span className="muted small">{c.usMap ? 'Map' : c.word ? 'Word builder' : KIND[c.kind]}{c.published ? '' : ' · Draft'}</span>
               <TrackerBar t={c} color={c.color ?? undefined} bonus={c.bonus} />

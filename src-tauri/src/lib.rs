@@ -233,6 +233,12 @@ pub fn run() {
         description: "challenge categories",
         sql: include_str!("../migrations/0040_challenge_categories.sql"),
         kind: MigrationKind::Up,
+    },
+    Migration {
+        version: 41,
+        description: "challenge logos",
+        sql: include_str!("../migrations/0041_challenge_logos.sql"),
+        kind: MigrationKind::Up,
     }];
 
     let context = tauri::generate_context!();

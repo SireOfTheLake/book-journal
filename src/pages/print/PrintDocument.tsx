@@ -2,46 +2,56 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { layoutPages, periodLabel, shortPeriodLabel, tocSections, type Period, type SheetSpec } from '../../domain/printPlan';
 import { monthColor } from '../../domain/months';
 import SheetContent from './SheetContent';
-import { PrintContext } from './printContext';
+import { PeriodContext, PrintContext } from './printContext';
 
 // Letter paper with 0.4 inch margins, in CSS pixels (96 to the inch), a hair smaller so rounding never spills a blank page.
 export const PAGE = { portrait: { w: 737, h: 975 }, landscape: { w: 975, h: 737 } };
 const FOOT = 24;
 const CHUNK = 6; // pages are drawn a few at a time, so a year of books does not ask the database for everything at once
 
-/** One sheet of paper. Its content is laid out at a comfortable width, then shrunk (never stretched) so it fits; very long pages carry on to extra sheets. */
-function Sheet({ id, landscape, width, number, left, onPages, children, bare }: { id: string; landscape: boolean; width: number; number: number; left: string; onPages(n: number): void; children?: ReactNode; bare?: boolean }) {
+/** One sheet of paper. Its content is laid out wide enough to fill the paper once shrunk, and shrunk only as much as it needs to fit; very long pages carry on to extra sheets. */
+function Sheet({ id, landscape, width, number, left, onPages, children, bare, forceZ, onFree }: { id: string; landscape: boolean; width: number; number: number; left: string; onPages(n: number): void; children?: ReactNode; bare?: boolean; forceZ?: number; onFree?(z: number): void }) {
   const body = useRef<HTMLDivElement>(null);
   const size = landscape ? PAGE.landscape : PAGE.portrait;
   const pagesCb = useRef(onPages);
   pagesCb.current = onPages;
+  const freeCb = useRef(onFree);
+  freeCb.current = onFree;
   const fit = useCallback(() => {
     const el = body.current; if (!el) return;
-    const room = size.h - FOOT - 30;
+    const room = size.h - FOOT - 40;
     el.style.zoom = '1';
-    // A page that is too tall for the paper is laid out wider, which can make it shorter (a bracket's four quarters sit side by side), when that lets the text be larger.
-    let best = { w: width, z: -1 };
-    for (let w = width; w <= width * 2 + 1; w += width * 0.15) {
+    // The page is laid out at a width of paper-width / zoom, so at any zoom it fills the paper from edge to edge. The zoom is the biggest one
+    // at which the page is not taller than the paper (and nothing sticks out sideways); past the floor it carries on to another sheet.
+    const across = Math.min(1, size.w / width);
+    const FLOOR = 0.42;
+    const tall = (z: number) => { // the height the page would take at this zoom, or Infinity when something is wider than the page
+      const w = size.w / z;
       el.style.width = `${w}px`;
-      const h = el.scrollHeight;
-      const z = Math.min(size.w / w, h > 0 ? room / h : size.w / w);
-      if (z > best.z + 0.004) best = { w, z };
-      if (size.w / w <= z + 0.001) break; // already as large as the width allows
+      if (el.scrollWidth > w + 1) return Infinity;
+      return el.scrollHeight * z;
+    };
+    let z = across;
+    let used = tall(z);
+    if (used > room) {
+      let lo = FLOOR, hi = across; // lo may not fit either, in which case the page takes more than one sheet
+      if (tall(lo) <= room) {
+        for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (tall(mid) <= room) lo = mid; else hi = mid; }
+      }
+      z = lo;
+      used = tall(z);
+      if (!Number.isFinite(used)) { // something is wider than the page even at the floor: shrink until it fits across
+        let w = size.w / z; el.style.width = `${w}px`;
+        w = Math.max(w, el.scrollWidth); z = size.w / w; el.style.width = `${w}px`; used = el.scrollHeight * z;
+      }
     }
-    el.style.width = `${best.w}px`;
-    let natural = el.scrollHeight;
-    const across = size.w / best.w;
-    const z = Math.max(Math.min(across, natural > 0 ? room / natural : across), Math.min(across, 0.42)); // past this floor the page carries on to another sheet
-    // The page always fills the paper's width: when it was shrunk to fit its height, it is laid out wider at the same size, if it still fits that way.
-    if (z < across - 0.002) {
-      const wide = size.w / z;
-      el.style.width = `${wide}px`;
-      const h2 = el.scrollHeight;
-      if (h2 * z <= room + 1) natural = h2; else el.style.width = `${best.w}px`;
+    freeCb.current?.(z); // the zoom this page needs on its own, so pages of a kind can share the smallest
+    if (forceZ !== undefined && forceZ < z - 0.001) { // pages of one kind print at one size: the smallest any of them needs
+      z = forceZ; el.style.width = `${size.w / z}px`; used = el.scrollHeight * z;
     }
     el.style.zoom = String(z);
-    pagesCb.current(Math.max(1, Math.ceil((natural * z + FOOT) / size.h)));
-  }, [size.w, size.h, width]);
+    pagesCb.current(Math.max(1, Math.ceil((used + FOOT) / size.h)));
+  }, [size.w, size.h, width, forceZ]);
   useLayoutEffect(() => { fit(); }, [fit]);
   useEffect(() => {
     const el = body.current; if (!el) return;
@@ -113,6 +123,13 @@ export default function PrintDocument({ period, sheets, onReady, onTotal, title 
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [limit, setLimit] = useState(CHUNK);
   const root = useRef<HTMLDivElement>(null);
+  const [free, setFree] = useState<Record<string, number>>({});
+  const setFreeZ = useCallback((k: string, z: number) => setFree((f) => (f[k] !== undefined && Math.abs(f[k] - z) < 0.001 ? f : { ...f, [k]: z })), []);
+  // Book logs all print with their covers the same size: the zoom the most crowded one needs, unless one is so crowded that it would shrink them all too far.
+  const sameZ = useMemo(() => {
+    const zs = sheets.filter((x) => x.type === 'bookLogs' && free[x.key] !== undefined).map((x) => free[x.key]);
+    return zs.length ? Math.max(0.6, Math.min(...zs)) : undefined;
+  }, [sheets, free]);
   const setCount = useCallback((k: string, n: number) => setCounts((c) => (c[k] === n ? c : { ...c, [k]: n })), []);
   const countArr = useMemo(() => sheets.map((s) => counts[s.key] ?? 1), [sheets, counts]);
   const lay = useMemo(() => layoutPages(countArr, sheets.map((x) => x.align)), [countArr, sheets]);
@@ -133,7 +150,7 @@ export default function PrintDocument({ period, sheets, onReady, onTotal, title 
     return () => clearInterval(id);
   }, [limit, sheets.length, onReady]);
   return (
-    <PrintContext.Provider value={true}><div className="printdoc" ref={root}>
+    <PrintContext.Provider value={true}><PeriodContext.Provider value={period}><div className="printdoc" ref={root}>
       <Sheet id="title" landscape={false} width={737} number={1} left="" bare onPages={() => undefined}>
         <TitlePage period={period} title={title} name={name} />
       </Sheet>
@@ -144,12 +161,12 @@ export default function PrintDocument({ period, sheets, onReady, onTotal, title 
         <Fragment key={s.key}>
           {blankBefore[i] && <Sheet id={`blank-${s.key}`} landscape={s.landscape} width={s.width} number={starts[i] - 1} left="" bare onPages={() => undefined} />}
           {i < limit ? (
-            <Sheet id={s.key} landscape={s.landscape} width={s.width} number={starts[i]} left={`${title.trim() || 'Book Journal'} · ${label}`} onPages={(n) => setCount(s.key, n)}>
+            <Sheet id={s.key} landscape={s.landscape} width={s.width} number={starts[i]} left={`${title.trim() || 'Book Journal'} · ${label}`} onPages={(n) => setCount(s.key, n)} forceZ={s.type === 'bookLogs' ? sameZ : undefined} onFree={s.type === 'bookLogs' ? (z) => setFreeZ(s.key, z) : undefined}>
               <SheetContent view={s.view} />
             </Sheet>
           ) : <div className="ppaper pending"><span className="muted">Getting page {starts[i]} ready...</span></div>}
         </Fragment>
       ))}
-    </div></PrintContext.Provider>
+    </div></PeriodContext.Provider></PrintContext.Provider>
   );
 }

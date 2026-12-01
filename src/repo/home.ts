@@ -12,6 +12,20 @@ export interface CurrentRead {
 }
 export interface HomeBook { id: string; title: string; authors: string | null; series: string | null; position: number | null; cover: string | null }
 export interface RecentRead extends HomeBook { read_id: string; finish_date: string | null; rating: number | null; format: 'physical' | 'audio' | 'ebook' | null }
+/** A finished read that is still missing its format, source or rating. */
+export interface IncompleteRead { read_id: string; book_id: string; title: string; finish_date: string | null; missing: ('Format' | 'Source' | 'Rating')[] }
+
+/** Finished reads missing a Format, Source or Rating, newest first. */
+export async function listIncompleteReads(db: Db): Promise<IncompleteRead[]> {
+  const rows = await db.select<{ read_id: string; book_id: string; title: string; finish_date: string | null; format: string | null; source_id: string | null; rating: number | null }>(
+    `SELECT r.id AS read_id, b.id AS book_id, b.title AS title, r.finish_date AS finish_date, r.format AS format, r.source_id AS source_id, r.rating AS rating
+     FROM read r JOIN book b ON b.id = r.book_id WHERE r.deleted_at IS NULL AND b.deleted_at IS NULL AND r.status = 'finished'
+       AND (r.format IS NULL OR r.source_id IS NULL OR r.rating IS NULL)
+     ORDER BY r.finish_date DESC, r.created_at DESC, r.rowid DESC`);
+  return rows.map((r) => ({ read_id: r.read_id, book_id: r.book_id, title: r.title, finish_date: r.finish_date,
+    missing: [r.format === null && 'Format', r.source_id === null && 'Source', r.rating === null && 'Rating'].filter(Boolean) as IncompleteRead['missing'] }));
+}
+
 export interface HomeData {
   reading: CurrentRead[]; paused: CurrentRead[];
   upNext: HomeBook[]; upNextCount: number;
@@ -21,7 +35,7 @@ export interface HomeData {
   startingSoon?: StartingSoon[]; // Bingo boards that start within a week
   inSeason?: InSeason[]; // boards whose date window includes today
   goals: GoalProgress[]; // the goals chosen to show on Home
-  tidy: { noCover: number; unassignedCharacters: number; locations: number; caughtUp: { id: string; title: string }[]; backup: { lastAt: string | null; days: number | null } };
+  tidy: { noCover: number; unfinished: IncompleteRead[]; unassignedCharacters: number; locations: number; caughtUp: { id: string; title: string }[]; backup: { lastAt: string | null; days: number | null } };
 }
 
 const AUTHORS = `(SELECT group_concat(x.name, ', ') FROM (SELECT au.name AS name FROM book_author ba JOIN author au ON au.id = ba.author_id WHERE ba.book_id = b.id AND ba.deleted_at IS NULL AND au.deleted_at IS NULL ORDER BY ba.sort_order) x) AS authors`;
@@ -89,6 +103,6 @@ export async function getHome(db: Db, today: string): Promise<HomeData> {
     startingSoon: await listStartingSoon(db, today),
     inSeason: await listInSeason(db, today),
     goals: await listHomeGoals(db, today),
-    tidy: { noCover: Number(noCover), unassignedCharacters: Number(unassigned), locations: await countPlacesNeedingUpdate(db), caughtUp, backup: { lastAt, days: backupDays } },
+    tidy: { noCover: Number(noCover), unfinished: await listIncompleteReads(db), unassignedCharacters: Number(unassigned), locations: await countPlacesNeedingUpdate(db), caughtUp, backup: { lastAt, days: backupDays } },
   };
 }

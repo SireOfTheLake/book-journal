@@ -1,3 +1,4 @@
+import ChallengeLogo from '../ui/ChallengeLogo';
 import { Link } from 'react-router-dom';
 import { formatDuration } from '../domain/format';
 import type { CurrentRead, HomeBook, HomeData } from '../repo/home';
@@ -101,7 +102,7 @@ export default function HomeView({ data, act }: { data: HomeData; act: HomeActio
             <span className="lbl2">In season</span>
             <ul className="seasonlist">
               {data.inSeason.map((c) => (
-                <li key={c.id}><Link className="l big2" to={`/journal/challenges/${c.id}`}>{c.name}</Link>
+                <li key={c.id}><ChallengeLogo logos={c.logos} want="square" /><Link className="l big2" to={`/journal/challenges/${c.id}`}>{c.name}</Link>
                   <span className="muted small">{`${c.done} of ${c.total}${c.until ? ` · until ${day(c.until)}` : ''}`}</span>
                   <progress value={c.total ? c.done / c.total : 0} max={1} aria-label={`${c.name} progress`} /></li>
               ))}
@@ -184,6 +185,19 @@ export default function HomeView({ data, act }: { data: HomeData; act: HomeActio
           <span className="lbl2">To tidy</span>
           {tidyItems.length === 0 ? <p className="muted small">Nothing needs attention.</p> : <ul className="tidy">{tidyItems}</ul>}
         </section>
+
+        {t.unfinished.length > 0 && (
+          <section className="bcard" aria-label="Finished books to complete">
+            <span className="lbl2">{`Finished books to complete (${t.unfinished.length})`}</span>
+            <ul className="tidy">
+              {t.unfinished.slice(0, 8).map((r) => (
+                <li key={r.read_id}><Link className="l" to={`/book/${r.book_id}/${r.read_id}`}>{r.title}</Link>
+                  <span className="muted small">{` · missing ${r.missing.join(', ').toLowerCase()}`}</span></li>
+              ))}
+            </ul>
+            {t.unfinished.length > 8 && <span className="muted small">{`and ${t.unfinished.length - 8} more`}</span>}
+          </section>
+        )}
       </aside>
     </div>
   );

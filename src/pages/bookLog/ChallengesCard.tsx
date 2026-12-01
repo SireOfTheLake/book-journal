@@ -4,6 +4,8 @@ import type { ChallengeChoice, ReadChallenge } from '../../repo/challenges';
 import { hasLetters } from '../../domain/words';
 import WordTiles from '../../ui/WordTiles';
 import { Card } from './parts';
+import ChallengeLogo from '../../ui/ChallengeLogo';
+import { pickLogo } from '../../repo/challengeLogos';
 import { matchPrompt, type BookFacts } from '../../domain/promptMatch';
 
 export interface ChallengeActions { assign(slotId: string): void; remove(slotId: string): void; setWord?(challengeId: string, word: string): void }
@@ -46,7 +48,13 @@ export default function ChallengesCard({ items, choices, act, facts, bare = fals
         {items.map((i) => {
           const choice = choices.find((c) => c.id === i.challenge_id);
           return (
-            <li key={i.challenge_id} className="readch" style={i.color ? { borderLeftColor: i.color } : undefined}>
+            <li key={i.challenge_id} className={`readch${i.planned ? ' planned' : ' done'}`} style={i.color ? { borderLeftColor: i.color, ['--gc' as string]: i.color } : undefined}>
+              {(pickLogo(i.logos, 'square') || i.art) && (
+                <div className="rcstamp" aria-hidden="true">
+                  <ChallengeLogo logos={i.logos} want="square" />
+                  {i.art && <span className="rcsticker"><img src={i.art} alt="" />{!i.planned && <i className="rccheck">&#10003;</i>}</span>}
+                </div>
+              )}
               <div className="rcmain">
                 <Link className="l rcname" to={`/journal/challenges/${i.challenge_id}`}>{i.name}</Link>
                 {i.word ? <WordTiles word={i.label} letters={lettersOf(i.challenge_id)} size={30} /> : null}

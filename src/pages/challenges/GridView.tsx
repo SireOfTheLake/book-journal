@@ -7,6 +7,8 @@ import { readableOn } from '../../theme/themes';
 import ReadPicker from './ReadPicker';
 import StickerStaging, { type Staged } from './StickerStaging';
 import Blurb from './Blurb';
+import LogoBar from './LogoBar';
+import type { LogoImage, LogoKind } from '../../repo/challengeLogos';
 import { useAlignedRows } from './alignRows';
 import { ZoomImage } from '../bookLog/parts';
 import TrackerBar from './TrackerBar';
@@ -14,6 +16,7 @@ import { splitPrompts } from '../../domain/challenges';
 
 export interface GridActions {
   describe?(text: string): void;
+  setLogo?(kind: LogoKind, image: LogoImage | null): void;
   fill(slotId: string, readId: string, note?: string): void;
   clear(slotId: string): void;
   search(query: string, seriesLen?: number | null): Promise<Candidate[]>;
@@ -359,6 +362,7 @@ export default function GridView({ challenge: c, covers, act }: { challenge: Cha
         {c.canReveal && act.reveal && <button type="button" className="btn" onClick={act.reveal}>Reveal all stickers</button>}
         <button type="button" className={`btn${editing ? ' on' : ''}`} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done editing' : 'Edit'}</button>
       </div>
+      <LogoBar logos={c.logos} editing={editing} onSet={act.setLogo} />
       <Blurb text={c.description} editing={editing} onSave={act.describe} />
       {editing && (
         <div className="bcard gedit">
@@ -385,7 +389,7 @@ export default function GridView({ challenge: c, covers, act }: { challenge: Cha
             </section>
           )}
         </>
-      ) : <div ref={cardsBox} className={`gcards${split ? ' split' : ''}`}>{keys.map(renderCard)}</div>}
+      ) : <div ref={cardsBox} className={`gcards${split ? ' split' : ''}`} style={{ ['--k' as string]: keys.length <= 3 ? 1 : keys.length <= 5 ? 2 : keys.length <= 6 ? 3 : 4 }}>{keys.map(renderCard)}</div>}
       {c.total === 0 && !editing && <p className="muted">This challenge has no prompts yet. Choose Edit to add some.</p>}
       {picking && <ReadPicker prompt={picking.label} search={act.search} noteLabel={(picking.askNote ?? c.askNote) && act.note ? c.noteLabel : undefined} onClose={() => setPicking(null)} onPick={(readId, note) => { act.fill(picking.id, readId, note); setPicking(null); }} />}
     </div>

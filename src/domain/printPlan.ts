@@ -130,7 +130,7 @@ export function tocSections(sheets: SheetSpec[], starts: number[], counts: numbe
       sections.push(sec);
     }
     sec.to = starts[i] + Math.max(1, counts[i]) - 1;
-    const listed = s.type === 'calendar' || s.type === 'trackers';
+    const listed = s.type === 'calendar' || s.type === 'trackers' || s.type === 'challengeLogs';
     if (listed) sec.entries.push({ label: s.label, page: starts[i] });
   });
   return sections;

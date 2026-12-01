@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Item, Status } from '../../repo/bookLog';
 import type { Release, SeriesBook, SeriesPage } from '../../repo/series';
-import { usePrinting } from '../print/printContext';
+import { inPrintedMonth, usePrintPeriod, usePrinting } from '../print/printContext';
 import { Card, Combo, EditNotes, EditSelect, EditText, Icon, StarRow, TagEditor } from '../bookLog/parts';
 
 export interface SeriesLists { universes: Item[]; genres: Item[]; books: (Item & { authors: string | null })[]; authors: Item[] }
@@ -74,16 +74,21 @@ function PositionEditor({ book, act }: { book: SeriesBook; act: SeriesActions })
   return <button type="button" className="pos" data-len={posSize(book.position)} aria-label={book.position === null ? `Set series position of ${book.title}` : `Change series position of ${book.title}, now ${book.position}`} title="Change series position" onClick={start}>{book.position ?? '?'}</button>;
 }
 
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 function BookCard({ b, act }: { b: SeriesBook; act: SeriesActions }) {
   const [dating, setDating] = useState(false);
   const unreleased = b.state === 'unreleased';
   const stateText = b.state === 'read' ? `Finished ${b.finish_date ?? ''}` : b.state === 'dnf' ? 'Did not finish' : unreleased ? 'Unreleased' : b.shelf === 'up_next' ? 'Up next' : b.shelf === 'tbr' ? 'TBR' : 'Not started';
   const h = [...b.title].reduce((n, c) => n + c.charCodeAt(0), 0);
+  const period = usePrintPeriod();
+  const fresh = b.state === 'read' && inPrintedMonth(period, b.finish_date); // in the printed journal, a book finished in that month stands out
   return (
-    <div className="bookcard">
+    <div className={`bookcard${fresh ? ' fresh' : ''}`}>
       <div className={`scover ${unreleased ? 'dashed' : ''}`} style={b.cover ? { backgroundImage: `url("${b.cover}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : { background: unreleased ? 'var(--panel)' : COVER[h % COVER.length] }}>
         <PositionEditor book={b} act={act} />
         {b.position !== null && !Number.isInteger(b.position) && <span className="novella">NOVELLA</span>}
+        {fresh && <span className="newtag">Finished {MONTH_ABBR[period!.month! - 1]}</span>}
         {!b.cover && <span className="by">{(b.authors ?? '').split(', ')[0].toUpperCase()}</span>}
         {!b.cover && <span className="ttl">{b.title.toUpperCase()}</span>}
         <span />
@@ -153,7 +158,7 @@ export default function SeriesView({ page, lists, act }: { page: SeriesPage; lis
   const { series } = page;
   const printing = usePrinting();
   const n = page.books.length;
-  const cols = n <= 3 ? 3 : n <= 8 ? 4 : n <= 15 ? 5 : n <= 24 ? 6 : 8; // in the printed journal the covers share the whole width
+  const cols = n <= 5 ? Math.max(n, 1) : n <= 8 ? 4 : n <= 15 ? 5 : n <= 24 ? 6 : 8; // in the printed journal the covers share the whole width
   const [title, setTitle] = useState('');
   const add = async () => { if (title.trim()) { await act.addBook(title); setTitle(''); } };
   return (

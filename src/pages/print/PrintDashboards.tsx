@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type React from 'react';
 import { useDb } from '../../db/DbContext';
 import { monthName, type DotColumn } from '../../domain/dashboard';
 import { monthColor } from '../../domain/months';
@@ -11,6 +12,9 @@ import { formatDuration } from '../../domain/format';
 import { Link } from 'react-router-dom';
 
 const pretty = (n: number) => n.toLocaleString('en-US');
+
+// The challenge list gets a row of its own and fills it in as many columns as fit, so a year with many challenges stays short.
+const Flow = ({ children }: { children: React.ReactNode }) => <div className="chalflow">{children}</div>;
 
 /** A simple bar graph: a bar for each label, with its number above. */
 function Bars({ bars, label }: { bars: { label: string; count: number; color: string }[]; label: string }) {
@@ -78,16 +82,16 @@ function MonthPage({ d, month, year }: { d: MonthlyDashboard; month: number; yea
       <h2 className="dashhead" style={{ borderColor: monthColor(month) }}>{`${monthName(month).toUpperCase()} ${year} · DASHBOARD`}</h2>
       <div className="pdgrid">
         <SummaryCard d={d} label="This month" />
-        <Card label="Goals" className="s2">
+        <Card label="Goals" className="gl">
           {d.goals.length === 0 ? <span className="muted small">No goals cover this month.</span> : d.goals.map((g) => <GoalRow key={g.id} g={g} month={month} />)}
         </Card>
-        <Card label="Challenges">
-          {d.challenges.length === 0 ? <span className="muted small">No challenges this year.</span> : d.challenges.map((c) => (
+        <Card label="Challenges" className="s4">
+          {d.challenges.length === 0 ? <span className="muted small">No challenges this year.</span> : <Flow>{d.challenges.map((c) => (
             <div className="dgoal" key={c.id}>
               <div className="goalhead"><span className="goaltitle">{c.name}</span><span className="grow" /><span className="muted small">{`${c.before + c.month} of ${c.total}`}</span></div>
               <SplitBar label={c.name} split={c.split} month={month} />
             </div>
-          ))}
+          ))}</Flow>}
         </Card>
         <Counts title="Most read authors" items={d.top.authors} />
         <Counts title="Top genres" items={d.top.genres} />
@@ -141,7 +145,7 @@ function YearPage({ d, part }: { d: YearlyDashboard; part: 1 | 2 }) {
       <h2 className="dashhead" style={{ borderColor: 'var(--accent)' }}>{d.year} {'·'} YEAR IN NUMBERS</h2>
       <div className="pdgrid">
         <SummaryCard d={d} label="This year" />
-        <Card label="Month by month" className="s3">
+        <Card label="Month by month" className="gl">
           <div className="mbars" role="img" aria-label="Books finished each month">
             {d.months.map((m) => (
               <div key={m.month} className="mbar">
@@ -154,7 +158,7 @@ function YearPage({ d, part }: { d: YearlyDashboard; part: 1 | 2 }) {
           </div>
           <span className="muted small">Books finished each month, with pages read underneath.{d.bestMonth ? ` Busiest: ${monthName(d.bestMonth.month)} (${d.bestMonth.books}).` : ''}{d.quietestMonth ? ` Quietest: ${monthName(d.quietestMonth.month)} (${d.quietestMonth.books}).` : ''}</span>
         </Card>
-        <Card label="Goals" className="s2">
+        <Card label="Goals" className="s4">
           {d.goals.length === 0 ? <span className="muted small">No goals this year.</span> : d.goals.map((g) => (
             <div className="dgoal" key={g.id}>
               <div className="goalhead"><span className="goaltitle">{g.label}</span><span className="grow" /><span className="muted small">{g.timed ? `${g.from} to ${g.to}` : 'Whole year'}</span></div>
@@ -164,13 +168,13 @@ function YearPage({ d, part }: { d: YearlyDashboard; part: 1 | 2 }) {
           ))}
           <MonthKey />
         </Card>
-        <Card label="Challenges" className="s2">
-          {d.challenges.length === 0 ? <span className="muted small">No challenges this year.</span> : d.challenges.map((c) => (
+        <Card label="Challenges" className="s4">
+          {d.challenges.length === 0 ? <span className="muted small">No challenges this year.</span> : <Flow>{d.challenges.map((c) => (
             <div className="dgoal" key={c.id}>
               <div className="goalhead"><span className="goaltitle">{c.name}</span><span className="grow" /><span className="muted small">{`${c.before + c.month} of ${c.total}`}</span></div>
               <StackBar label={c.name} before={c.before} byMonth={c.byMonth} target={c.total} />
             </div>
-          ))}
+          ))}</Flow>}
           <MonthKey />
         </Card>
         <Card label="Streaks" className="s4">

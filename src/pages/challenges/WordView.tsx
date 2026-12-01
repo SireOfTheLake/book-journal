@@ -7,10 +7,13 @@ import WordTiles from '../../ui/WordTiles';
 import { SaveText, Swatches } from './GridView';
 import ReadPicker from './ReadPicker';
 import Blurb from './Blurb';
+import LogoBar from './LogoBar';
+import type { LogoImage, LogoKind } from '../../repo/challengeLogos';
 import TrackerBar from './TrackerBar';
 
 export interface WordActions {
   describe?(text: string): void;
+  setLogo?(kind: LogoKind, image: LogoImage | null): void;
   addWord(readId: string, word: string): void;
   clear(slotId: string): void;
   renameWord(slotId: string, word: string): void;
@@ -58,6 +61,7 @@ export default function WordView({ challenge: c, covers = {}, act }: { challenge
         <TrackerBar t={c} color={c.color} bonus={c.bonus} />
         <button type="button" className={`btn${editing ? ' on' : ''}`} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done editing' : 'Edit'}</button>
       </div>
+      <LogoBar logos={c.logos} editing={editing} onSet={act.setLogo} />
       <Blurb text={c.description} editing={editing} onSave={act.describe} />
 
       {editing && (

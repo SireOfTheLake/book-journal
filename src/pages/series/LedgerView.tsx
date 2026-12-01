@@ -68,7 +68,6 @@ export default function LedgerView({ rows, onCreate, colorOffset = 0 }: { rows: 
         {shown.length === 0 && <div className="srow"><span className="muted">{rows.length ? 'No series match these filters.' : 'No series yet. Add one above, or import your books.'}</span></div>}
       </div>
       <div className="callegend muted">
-        <span>X: read</span><span>Number: added, not read yet</span><span>Dashed gold: unreleased</span><span>D: did not finish</span><span>Dashed grey: not added yet</span>
         <span>Caught up: every known book is read, but the series is not marked finished. Only series marked finished are tinted.</span>
       </div>
     </div>

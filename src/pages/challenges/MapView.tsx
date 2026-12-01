@@ -5,10 +5,13 @@ import StateShape from '../../ui/StateShape';
 import { FitText, SaveText, Swatches } from './GridView';
 import ReadPicker from './ReadPicker';
 import Blurb from './Blurb';
+import LogoBar from './LogoBar';
+import type { LogoImage, LogoKind } from '../../repo/challengeLogos';
 import TrackerBar from './TrackerBar';
 
 export interface MapActions {
   describe?(text: string): void;
+  setLogo?(kind: LogoKind, image: LogoImage | null): void;
   fill(slotId: string, readId: string): void;
   clear(slotId: string): void;
   search(query: string, seriesLen?: number | null): Promise<Candidate[]>;
@@ -61,6 +64,7 @@ export default function MapView({ challenge: c, covers = {}, act }: { challenge:
         <TrackerBar t={c} color={c.color} bonus={c.bonus} />
         <button type="button" className={`btn${editing ? ' on' : ''}`} aria-pressed={editing} onClick={() => setEditing((e) => !e)}>{editing ? 'Done editing' : 'Edit'}</button>
       </div>
+      <LogoBar logos={c.logos} editing={editing} onSet={act.setLogo} />
       <Blurb text={c.description} editing={editing} onSave={act.describe} />
       {unplaced > 0 && <div className="bcard warn" role="status">&#9888; {unplaced} {unplaced === 1 ? 'box has a book but no' : 'boxes have a book but no'} {region.noun}. Choose a {region.noun} for {unplaced === 1 ? 'it' : 'them'}, or it will not count.</div>}
       {editing && (

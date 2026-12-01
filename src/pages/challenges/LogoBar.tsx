@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { fileToDataUrl } from '../../ui/imageFile';
+import { fileToLogo } from '../../ui/imageFile';
 import { LOGO_KINDS, pickLogo, type ChallengeLogos, type LogoImage, type LogoKind } from '../../repo/challengeLogos';
 
 const SIDE: Record<LogoKind, number> = { large: 1200, wide: 600, square: 400 };
@@ -11,7 +11,7 @@ export default function LogoBar({ logos, editing, onSet }: { logos: ChallengeLog
   const big = pickLogo(logos, 'large');
   const pick = async (kind: LogoKind, file: File | undefined) => {
     if (!file || !onSet) return;
-    try { setError(null); onSet(kind, await fileToDataUrl(file, SIDE[kind])); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { setError(null); onSet(kind, await fileToLogo(file, SIDE[kind])); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   };
   return (
     <>

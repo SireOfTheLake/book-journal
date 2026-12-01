@@ -55,3 +55,23 @@ export async function fileToSquare(file: Blob, side = 320, quality = 0.85): Prom
   const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
   return { dataUrl: canvas.toDataURL(mime, quality), width: out, height: out, mime };
 }
+
+// A logo keeps its see-through background: it is always saved as PNG (never JPEG, which turns transparency black).
+// A very detailed picture is made a little smaller until it fits, instead of being converted.
+export async function fileToLogo(file: Blob, maxSide = 1200, limit = 1_500_000): Promise<ShrunkImage> {
+  const bitmap = await createImageBitmap(file);
+  let side = Math.min(maxSide, Math.max(bitmap.width, bitmap.height));
+  for (;;) {
+    const scale = side / Math.max(bitmap.width, bitmap.height);
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width; canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('That picture could not be read.');
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const dataUrl = canvas.toDataURL('image/png');
+    if (dataUrl.length <= limit || side <= 200) return { dataUrl, width, height, mime: 'image/png' };
+    side = Math.round(side * 0.8);
+  }
+}

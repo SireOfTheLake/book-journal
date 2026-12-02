@@ -68,6 +68,18 @@ describe('finished books to complete', () => {
     await updateRead(db, r1, { source_id: 's1', narration_style: 'solo' });
     await db.execute('INSERT INTO read_narrator (id, read_id, narrator_id) VALUES (?, ?, ?)', ['rn1', r1, 'n1']);
     expect((await listIncompleteReads(db)).find((x) => x.title === 'Complete')!.missing).toEqual(['Accent', 'Narrator rating', 'Characters voiced']);
+    // accents live in read_narrator_accent (one accent can cover a narrator voicing several characters)
+    await db.execute("INSERT INTO accent (id, name) VALUES ('a1', 'British')");
+    await db.execute("INSERT INTO read_narrator_accent (id, read_narrator_id, accent_id) VALUES ('rna1', 'rn1', 'a1')");
+    expect((await listIncompleteReads(db)).find((x) => x.title === 'Complete')!.missing).toEqual(['Narrator rating', 'Characters voiced']);
+    // one accent for the listen is enough, even with two narrators; a narrator's usual accent counts too
+    await db.execute("INSERT INTO narrator (id, name) VALUES ('n2', 'Narrator Two')");
+    await db.execute('INSERT INTO read_narrator (id, read_id, narrator_id) VALUES (?, ?, ?)', ['rn2', r1, 'n2']);
+    expect((await listIncompleteReads(db)).find((x) => x.title === 'Complete')!.missing).toEqual(['Narrator rating', 'Characters voiced']);
+    await db.execute("UPDATE read_narrator_accent SET deleted_at = '2026-01-01' WHERE id = 'rna1'");
+    expect((await listIncompleteReads(db)).find((x) => x.title === 'Complete')!.missing).toContain('Accent');
+    await db.execute("INSERT INTO narrator_accent (id, narrator_id, accent_id) VALUES ('na1', 'n2', 'a1')");
+    expect((await listIncompleteReads(db)).find((x) => x.title === 'Complete')!.missing).not.toContain('Accent');
   });
 });
 

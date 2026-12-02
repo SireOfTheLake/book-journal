@@ -22,7 +22,9 @@ export async function listIncompleteReads(db: Db): Promise<IncompleteRead[]> {
     `SELECT r.id AS read_id, b.id AS book_id, b.title AS title, r.finish_date AS finish_date, r.format AS format, r.source_id AS source_id, r.rating AS rating,
             b.pov AS pov, b.perspective AS perspective, r.narration_style AS narration_style,
             (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL) AS narrators,
-            (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL AND n.accent_id IS NULL) AS no_accent,
+            (CASE WHEN EXISTS (SELECT 1 FROM read_narrator n JOIN read_narrator_accent x ON x.read_narrator_id = n.id AND x.deleted_at IS NULL JOIN accent a ON a.id = x.accent_id AND a.deleted_at IS NULL WHERE n.read_id = r.id AND n.deleted_at IS NULL)
+              OR EXISTS (SELECT 1 FROM read_narrator n JOIN narrator_accent u ON u.narrator_id = n.narrator_id AND u.deleted_at IS NULL JOIN accent a ON a.id = u.accent_id AND a.deleted_at IS NULL WHERE n.read_id = r.id AND n.deleted_at IS NULL)
+              THEN 0 ELSE 1 END) AS no_accent,
             (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL AND n.rating IS NULL) AS no_rating,
             (SELECT COUNT(*) FROM read_narrator n WHERE n.read_id = r.id AND n.deleted_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM read_narrator_character c WHERE c.read_narrator_id = n.id AND c.deleted_at IS NULL)) AS no_voiced

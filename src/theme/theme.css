@@ -1508,7 +1508,7 @@ a.mention { color: var(--accent); font-weight: 600; text-decoration: none; } a.m
 .printdoc [data-card='series'] .serieshead .big { font-size: 18px; overflow-wrap: break-word; }
 
 /* Print: challenge pages. Cards run the full width; a challenge with many prompts gets small covers and no book titles so it fits one page. */
-.printdoc .gcards { gap: 8px; align-items: flex-start; } /* each card is only as tall as its own content */
+.printdoc .gcards { gap: 8px; align-items: stretch; } /* cards sharing a row match the tallest one; the row is never taller than its content */
 .printdoc .gcards > .gcard { --cell: 100px; --gap: 8px; --pad: 8px; width: auto; flex: 1 1 100%; }
 .printdoc .gcards.split > .gcard { flex: 1 1 0; }
 /* Stickers and covers: the same number of columns in each card, and each picture centred in its row, so both sit level. */

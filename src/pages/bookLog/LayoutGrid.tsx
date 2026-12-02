@@ -15,15 +15,11 @@ export default function LayoutGrid({ cards, render, cover }: { cards: LayoutCard
   const measure = () => {
     const natural: Record<string, number> = {};
     let any = false;
-    for (const x of grid) {
-      const el = cells.current.get(x.id);
-      if (!el) continue;
-      const keep = el.style.flex;
-      el.style.flex = 'none'; // its own height, not the height of the rows
-      natural[x.id] = el.offsetHeight;
-      el.style.flex = keep;
-      if (natural[x.id] > 0) any = true;
-    }
+    // All the cells are switched to their own height first and read afterwards, so the page is laid out once, not once per card.
+    const els = grid.flatMap((x) => { const el = cells.current.get(x.id); return el ? [{ id: x.id, el, keep: el.style.flex }] : []; });
+    els.forEach((c) => { c.el.style.flex = 'none'; });
+    els.forEach((c) => { natural[c.id] = c.el.offsetHeight; if (natural[c.id] > 0) any = true; });
+    els.forEach((c) => { c.el.style.flex = c.keep; });
     if (!any) { setTracks(null); return; }
     const next = solveRows(cards, natural, GAP);
     if (gridEl.current) gridEl.current.style.gridTemplateRows = next.map((t) => `${t}px`).join(' '); // now, so a printed page measuring itself sees the rows for its current width

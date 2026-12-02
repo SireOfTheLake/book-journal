@@ -21,6 +21,7 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
   const body = useRef<HTMLDivElement>(null);
   const size = landscape ? PAGE.landscape : PAGE.portrait;
   const pagesCb = useRef(onPages);
+  const lastH = useRef(0); // the page's height as of the last fit, so only a real change makes it fit again
   pagesCb.current = onPages;
   const freeCb = useRef(onFree);
   freeCb.current = onFree;
@@ -45,7 +46,7 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
       if (used > room) {
         let lo = FLOOR, hi = across; // lo may not fit either, in which case the page takes more than one sheet
         if (tall(lo) <= room) {
-          for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; if (tall(mid) <= room) lo = mid; else hi = mid; }
+          for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (tall(mid) <= room) lo = mid; else hi = mid; }
         }
         z = lo;
         used = tall(z);
@@ -84,6 +85,7 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
     for (let i = 0; i < 40 && used > room + 0.5 && z > 0.34; i++) { // too tall: shrink a little more until everything is above the footer
       z *= 0.97; el.style.zoom = String(z); el.style.width = `${size.w / z}px`; realign(el); used = seen();
     }
+    lastH.current = el.scrollHeight;
     pagesCb.current(Math.max(1, Math.ceil((used + FOOT) / size.h)));
   }, [size.w, size.h, width, forceZ]);
   useLayoutEffect(() => { fit(); }, [fit]);
@@ -96,11 +98,9 @@ function Sheet({ id, landscape, width, number, left, onPages, children, bare, fo
     el.addEventListener('load', later, true);
     void document.fonts?.ready.then(later);
     // Anything that changes the page's height after it was fitted (a cover that finishes loading, a row that grows) needs a new fit.
-    let seen = el.scrollHeight;
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (Math.abs(el.scrollHeight - seen) > 1) { seen = el.scrollHeight; later(); } }) : null;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (Math.abs(el.scrollHeight - lastH.current) > 1) later(); }) : null;
     ro?.observe(el); Array.from(el.children).forEach((c) => ro?.observe(c));
-    const late = [400, 1200, 3000].map((ms) => setTimeout(fit, ms)); // a last look once pictures have had time to arrive
-    return () => { mo.disconnect(); ro?.disconnect(); late.forEach(clearTimeout); el.removeEventListener('load', later, true); if (t) clearTimeout(t); };
+    return () => { mo.disconnect(); ro?.disconnect(); el.removeEventListener('load', later, true); if (t) clearTimeout(t); };
   }, [fit, frozen]);
   return (
     <div className={`ppaper${landscape ? ' land' : ''}`}>
@@ -167,9 +167,11 @@ export default function PrintDocument({ period, sheets, onReady, onTotal, title 
   const setFreeZ = useCallback((k: string, z: number) => setFree((f) => (f[k] !== undefined && Math.abs(f[k] - z) < 0.01 ? f : { ...f, [k]: z })), []);
   // Book logs all print with their covers the same size: the zoom the most crowded one needs, unless one is so crowded that it would shrink them all too far.
   const sameZ = useMemo(() => {
-    const zs = sheets.filter((x) => x.type === 'bookLogs' && free[x.key] !== undefined).map((x) => free[x.key]);
-    return zs.length ? Math.max(0.6, Math.min(...zs)) : undefined;
-  }, [sheets, free]);
+    // Worked out once, when every book log is on the page and has reported what it needs, so the pages are fitted once more at the end and not after each one arrives.
+    const books = sheets.filter((x) => x.type === 'bookLogs');
+    if (!books.length || limit < sheets.length || books.some((x) => free[x.key] === undefined)) return undefined;
+    return Math.max(0.6, Math.floor(Math.min(...books.map((x) => free[x.key])) * 100) / 100);
+  }, [sheets, free, limit]);
   const setCount = useCallback((k: string, n: number) => setCounts((c) => (c[k] === n ? c : { ...c, [k]: n })), []);
   const countArr = useMemo(() => sheets.map((s) => counts[s.key] ?? 1), [sheets, counts]);
   const lay = useMemo(() => layoutPages(countArr, sheets.map((x) => x.align)), [countArr, sheets]);

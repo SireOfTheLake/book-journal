@@ -136,6 +136,31 @@ export async function planMerge(db: Db, keepId: string, otherId: string): Promis
 // ---------- doing it ----------
 // Merges `otherId` into `keepId`. `picks` says which version to use for every field where both books have something different; the rest is decided by the plan.
 // The reads you keep (all of them unless `keepReads` lists some) move to the kept book with their ratings, notes, daily logs and challenge picks; none is combined. A read you do not keep is deleted.
+// Fills what is blank on read `toId` from read `fromId`: the listen's details and its narrators (with their accents, ratings and the characters they voiced).
+async function absorbRead(db: Db, fromId: string, toId: string): Promise<void> {
+  const f = await first<Record<string, SqlValue>>(db, 'SELECT audio_length_seconds, narration_style, format, source_id FROM read WHERE id = ?', [fromId]);
+  const t = await first<Record<string, SqlValue>>(db, 'SELECT audio_length_seconds, narration_style, format, source_id FROM read WHERE id = ?', [toId]);
+  if (f && t) {
+    const set = ['audio_length_seconds', 'narration_style', 'format', 'source_id'].filter((c) => blank(t[c]) && !blank(f[c]));
+    if (set.length) await db.execute(`UPDATE read SET ${set.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...set.map((c) => f[c]), toId]);
+  }
+  const from = await db.select<{ id: string; narrator_id: string; rating: string | null }>('SELECT id, narrator_id, rating FROM read_narrator WHERE read_id = ? AND deleted_at IS NULL ORDER BY sort_order', [fromId]);
+  for (const n of from) {
+    const mine = await first<{ id: string; rating: string | null }>(db, 'SELECT id, rating FROM read_narrator WHERE read_id = ? AND narrator_id = ? AND deleted_at IS NULL', [toId, n.narrator_id]);
+    if (!mine) {
+      const max = (await first<{ n: number | null }>(db, 'SELECT max(sort_order) AS n FROM read_narrator WHERE read_id = ? AND deleted_at IS NULL', [toId]))?.n ?? -1;
+      await db.execute('UPDATE read_narrator SET read_id = ?, sort_order = ? WHERE id = ?', [toId, max + 1, n.id]);
+      continue;
+    }
+    if (!mine.rating && n.rating) await db.execute('UPDATE read_narrator SET rating = ? WHERE id = ?', [n.rating, mine.id]);
+    for (const [table, col] of [['read_narrator_accent', 'accent_id'], ['read_narrator_character', 'character_id']] as const) {
+      for (const r of await db.select<{ id: string; v: string }>(`SELECT id, ${col} AS v FROM ${table} WHERE read_narrator_id = ? AND deleted_at IS NULL`, [n.id])) {
+        if (!(await first(db, `SELECT id FROM ${table} WHERE read_narrator_id = ? AND ${col} = ? AND deleted_at IS NULL`, [mine.id, r.v]))) await db.execute(`UPDATE ${table} SET read_narrator_id = ? WHERE id = ?`, [mine.id, r.id]);
+      }
+    }
+  }
+}
+
 export async function mergeBooks(db: Db, keepId: string, otherId: string, picks: Partial<Record<FieldKey, Pick>>, keepReads?: string[]): Promise<void> {
   const plan = await planMerge(db, keepId, otherId);
   const all = new Set(plan.reads.map((r) => r.id));
@@ -162,6 +187,15 @@ export async function mergeBooks(db: Db, keepId: string, otherId: string, picks:
 
   // reads move over
   await db.execute('UPDATE read SET book_id = ? WHERE book_id = ? AND deleted_at IS NULL', [keepId, otherId]);
+  // a read that is not kept still passes on what it knows (audio length, narration and narrators) to the read that stands in for it
+  if (dropped.length) {
+    const kept = plan.reads.filter((r) => !dropped.includes(r.id));
+    for (const id of dropped) {
+      const d = plan.reads.find((r) => r.id === id)!;
+      const to = kept.find((k) => k.format === d.format && k.finish_date === d.finish_date) ?? kept.find((k) => k.format === d.format && d.format) ?? kept.find((k) => k.finish_date === d.finish_date && d.finish_date) ?? (kept.length === 1 ? kept[0] : undefined);
+      if (to) await absorbRead(db, id, to.id);
+    }
+  }
   for (const id of dropped) await deleteRead(db, id);
   // lists: what the kept book lacks moves over; what both have stays once
   for (const j of JOINS) {

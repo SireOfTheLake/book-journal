@@ -181,4 +181,22 @@ describe('merging', () => {
     await mergeBooks(db, a2, b2, { title: 'a' }, []);
     expect((await getBookLog(db, a2))!.reads).toHaveLength(0);
   });
+
+  it('passes a dropped read\'s audio length, narration and narrators to the read that is kept', async () => {
+    const a = await createBook(db, { title: 'Voices', authors: ['A'] });
+    const b = await createBook(db, { title: 'Voices', authors: ['A'] });
+    const ra = await createRead(db, a, 'finished');
+    const rb = await createRead(db, b, 'finished');
+    await updateRead(db, ra, { format: 'audio', finish_date: '2025-03-01' });
+    await updateRead(db, rb, { format: 'audio', finish_date: '2025-03-01', audio_length_seconds: 36000, narration_style: 'dual' });
+    await db.execute("INSERT INTO narrator (id, name) VALUES ('n1', 'Narrator One')");
+    await db.execute("INSERT INTO accent (id, name) VALUES ('ac1', 'General NA')");
+    await db.execute("INSERT INTO read_narrator (id, read_id, narrator_id, rating) VALUES ('rn1', ?, 'n1', 'up')", [rb]);
+    await db.execute("INSERT INTO read_narrator_accent (id, read_narrator_id, accent_id) VALUES ('rna1', 'rn1', 'ac1')");
+    await mergeBooks(db, a, b, {}, [ra]);
+    const log = await getBookLog(db, a, ra);
+    expect(log!.read?.audio_length_seconds).toBe(36000);
+    expect(log!.read?.narration_style).toBe('dual');
+    expect(log!.narrators.map((n) => [n.name, n.rating, n.accent])).toEqual([['Narrator One', 'up', 'General NA']]);
+  });
 });

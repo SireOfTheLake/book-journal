@@ -103,6 +103,15 @@ describe('map challenges', () => {
     await clearSlot(db, (await slot(id, 'Spain')).id);
     await expect(setMapLimit(db, id, 9999)).rejects.toThrow('Pick a number');
   });
+  it('going limited from every place raises the limit to the places that already have a book', async () => {
+    const id = await createMap(db, { year: Y, name: 'US', region: 'us' });
+    for (const st of ['Texas', 'Ohio', 'Maine', 'Iowa', 'Utah']) await fillSlot(db, (await slot(id, st)).id, await read(st));
+    expect(await setMapLimit(db, id, 3)).toBe(0); // fewer than the 5 books: no refusal
+    const c = (await getChallenge(db, id))!;
+    expect(c.mapLimit).toBe(5);
+    expect(c.loose).toHaveLength(5);
+    expect(c.done).toBe(5);
+  });
   it('limited bonus places are just extra choices', async () => {
     const id = await createMap(db, { year: Y, name: 'CA', region: 'canada', limit: 3 });
     const c = (await getChallenge(db, id))!;

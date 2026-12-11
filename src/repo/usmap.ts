@@ -125,11 +125,12 @@ export async function setMapLimit(db: Db, id: string, limit: number | null): Pro
     await ensurePlaces(db, { ...m, limit: null });
     return lost;
   }
-  checkLimit(m.region, m.bonus, limit, m.australia, m.ukSplit);
   const base = m.limit === null ? slots : slots.filter((s) => !s.is_bonus); // the boxes that make up N (extra boxes are not part of it)
   const keep = slots.filter((s) => s.has_book || (m.limit === null ? false : s.label !== ''));
+  // Going limited from "every place" never refuses: the limit rises to the number of places that already have a book (finished or planned).
+  if (m.limit === null && keep.length > limit) limit = keep.length;
+  checkLimit(m.region, m.bonus, limit, m.australia, m.ukSplit);
   if (m.limit === null) { // from every place: the places with a book become boxes, the rest go
-    if (keep.length > limit) throw new Error(`${keep.length} places already have a book. Pick a number of at least ${keep.length}, or take some books off first.`);
     for (const s of slots) if (!keep.some((k) => k.id === s.id)) await dropSlot(db, s.id);
     await db.execute('UPDATE challenge_slot SET is_bonus = 0 WHERE challenge_id = ? AND deleted_at IS NULL', [id]);
   } else if (base.length > limit) { // fewer boxes: empty ones go first (no place and no book, then no book)

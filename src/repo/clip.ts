@@ -101,6 +101,7 @@ export interface ClipSave {
   heat: number | null;
   synopsis: string | null;
   cover: string | null;
+  coverAlt?: string[];
   shelf: 'tbr' | 'up_next';
   plannedFormat: 'audio' | 'ebook' | 'physical' | null;
   audioSeconds?: number | null;
@@ -208,7 +209,12 @@ export async function saveClip(db: Db, input: ClipSave): Promise<ClipSaved> {
   let coverError: string | null = null;
   if (input.cover && !(fill && row?.cover_image_id && !replace.has('cover'))) {
     try {
-      const img = await downloadCover({ id: 'web', source: 'openlibrary', title: input.title, authors: input.authors, year: null, imageUrl: input.cover, fallbackUrl: null, thumbUrl: input.cover, score: 1, confidence: 'high' });
+      // the page's own address first, then the other addresses it showed for the same cover
+      let img: Awaited<ReturnType<typeof downloadCover>> | null = null; let last: unknown = null;
+      for (const url of [input.cover, ...(input.coverAlt ?? [])]) {
+        try { img = await downloadCover({ id: 'web', source: 'openlibrary', title: input.title, authors: input.authors, year: null, imageUrl: url, fallbackUrl: null, thumbUrl: url, score: 1, confidence: 'high' }); break; } catch (e) { last = e; }
+      }
+      if (!img) throw last instanceof Error ? last : new Error('The cover could not be downloaded.');
       await setBookCover(db, bookId, img);
       if (fill) added.push(replace.has('cover') ? 'new cover' : 'cover');
     } catch (e) { coverError = e instanceof Error ? e.message : String(e); }

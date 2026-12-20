@@ -130,6 +130,10 @@
     const t = typeof v === "string" ? v.replace(/[\s-]/g, "") : "";
     return /^(\d{9}[\dXx]|\d{13})$/.test(t) ? t.toUpperCase() : void 0;
   }
+  function validAsin(v) {
+    const t = typeof v === "string" ? v.trim().toUpperCase() : "";
+    return /^[A-Z0-9]{10}$/.test(t) ? t : void 0;
+  }
   function deepAll(root, selector) {
     const out = Array.from(root.querySelectorAll(selector));
     for (const el of Array.from(root.querySelectorAll("*"))) {
@@ -137,6 +141,95 @@
       if (inner) out.push(...deepAll(inner, selector));
     }
     return out;
+  }
+
+  // src/clip/sites/amazon.ts
+  var FORMATS = [
+    [/audible|audiobook|audio cd/i, "audio"],
+    [/kindle|ebook/i, "ebook"],
+    [/paperback|hardcover|mass market|board book|library binding|spiral/i, "physical"]
+  ];
+  function cleanAmazonCover(src) {
+    const m = /^(https?:\/\/[^/]*(?:media-amazon|images-amazon|ssl-images-amazon)\.com)\/images\/(?:W\/[^/]+\/images\/)?I\/([^./?]+)\./i.exec((src ?? "").trim());
+    return m ? `${m[1]}/images/I/${m[2]}._SL1500_.jpg` : void 0;
+  }
+  function seriesOf(doc, rawTitle) {
+    const bullet = clean(doc.querySelector("#seriesBulletWidget_feature_div")?.textContent);
+    const b = /^Book\s+([\d.]+)\s+of\s+[\d.]+\s*:\s*(.+)$/i.exec(bullet);
+    if (b) return { series: clean(b[2]), position: Number(b[1]) };
+    const t = /\(([^()]*?(?:Book|#|Vol\.?|Volume)\s*[\d.]+)\)\s*$/i.exec(rawTitle);
+    return t ? parseSeries(t[1]) : null;
+  }
+  var TAGLINE = /\b(romance|novel|series|duet|trilogy|standalone|stand-alone|thriller|mystery|fantasy|mm|ff|mf|billionaire|enemies|fated|shifter|paranormal|contemporary|a [\w'’ -]+ story|book \d+)\b/i;
+  function cleanAmazonTitle(raw) {
+    let t = clean(raw).replace(/\s*\([^()]*?(?:Book|#|Vol\.?|Volume)\s*[\d.]+\)\s*$/i, "").trim();
+    const i = t.indexOf(":");
+    if (i > 0 && TAGLINE.test(t.slice(i + 1))) t = t.slice(0, i).trim();
+    return t;
+  }
+  function fromAmazon(doc, url) {
+    const rawTitle = clean(doc.querySelector("#productTitle")?.textContent) || clean(doc.querySelector("#ebooksProductTitle")?.textContent);
+    if (!rawTitle) return null;
+    const title = cleanAmazonTitle(rawTitle);
+    const facts = /* @__PURE__ */ new Map();
+    for (const li of Array.from(doc.querySelectorAll("#detailBullets_feature_div li, #detailBulletsWrapper_feature_div li, #productDetails_detailBullets_sections1 tr"))) {
+      const label = clean(li.querySelector(".a-text-bold, th")?.textContent).replace(/[\u200e\u200f:]/g, "").trim().toLowerCase();
+      const value = clean(li.querySelector(".a-text-bold + span, td")?.textContent);
+      if (label && value && !facts.has(label)) facts.set(label, value);
+    }
+    const rpiPages = clean(doc.querySelector("#rpi-attribute-book_details-ebook_pages .rpi-attribute-value")?.textContent);
+    const pagesText = [facts.get("print length"), facts.get("paperback"), facts.get("hardcover"), rpiPages].find((v) => /\d/.test(v ?? ""));
+    const pages = /(\d[\d,]*)\s*pages/i.exec(pagesText ?? "")?.[1];
+    const byline = Array.from(doc.querySelectorAll("#bylineInfo .author, #bylineInfo_feature_div .author"));
+    const role = (el) => clean(el.querySelector(".contribution")?.textContent).toLowerCase();
+    const person = (el) => clean(el.querySelector("a")?.textContent) || clean(el.firstChild?.textContent).replace(/,$/, "");
+    const authors = Array.from(new Set(byline.filter((e) => !role(e) || /author|writer/.test(role(e))).map(person).filter(Boolean)));
+    const narrators = Array.from(new Set(byline.filter((e) => /narrat/.test(role(e))).map(person).filter(Boolean)));
+    const bylineText = clean(doc.querySelector("#bylineInfo")?.textContent);
+    const fmtText = /Format:\s*([A-Za-z ]+?)(?:\s{2,}|$|Author)/.exec(bylineText)?.[1] ?? clean(doc.querySelector("#productSubtitle")?.textContent) ?? "";
+    const selected = clean(doc.querySelector("#tmmSwatches .swatchElement.selected .slot-title, #tmm-grid-swatch-KINDLE.selected")?.textContent);
+    const format = FORMATS.find(([re]) => re.test(`${fmtText} ${selected}`))?.[1];
+    const parsed = seriesOf(doc, rawTitle);
+    const asin = validAsin(facts.get("asin")) ?? /\/(?:dp|gp\/product)\/([A-Z0-9]{10})/.exec(url)?.[1];
+    const isbn = validIsbn(facts.get("isbn-13")) ?? validIsbn(facts.get("isbn-10"));
+    const publisher = clean(facts.get("publisher")).replace(/\s*[;(].*$/, "") || void 0;
+    const box = doc.querySelector("#bookDescription_feature_div .a-expander-content") ?? doc.querySelector("#bookDescription_feature_div") ?? doc.querySelector("#productDescription");
+    const description2 = box ? htmlToText(doc, box.innerHTML.replace(/<span class="a-expander-prompt">.*?<\/span>/g, "")).replace(/\n*(Read more|Read less)\s*$/i, "").trim() || void 0 : void 0;
+    const tags = [];
+    const crumbs = Array.from(doc.querySelectorAll("#wayfinding-breadcrumbs_feature_div a")).map((a) => clean(a.textContent)).filter(Boolean);
+    for (const name of crumbs) if (!/^(kindle store|kindle ebooks|books|audible books( & originals)?|audiobooks|ebooks|all)$/i.test(name)) tags.push({ name, hint: "genre" });
+    const img = doc.querySelector("#landingImage, #imgBlkFront, #ebooksImgBlkFront");
+    const dynamic = Object.keys((() => {
+      try {
+        return JSON.parse(img?.getAttribute("data-a-dynamic-image") ?? "{}");
+      } catch {
+        return {};
+      }
+    })())[0];
+    const cover = format === "audio" ? void 0 : cleanAmazonCover(img?.getAttribute("data-old-hires") || dynamic || img?.getAttribute("src"));
+    const listening = clean(facts.get("listening length"));
+    const lm = /(?:(\d+)\s*hours?)?\s*(?:and\s*)?(?:(\d+)\s*minutes?)?/i.exec(listening);
+    const audioSeconds = listening && lm && (lm[1] || lm[2]) ? (Number(lm[1] ?? 0) * 60 + Number(lm[2] ?? 0)) * 60 : void 0;
+    if (!authors.length) return null;
+    return {
+      v: 1,
+      site: "amazon",
+      url: url.split("?")[0],
+      title,
+      authors,
+      ...narrators.length ? { narrators } : {},
+      ...parsed ? { series: parsed.series, seriesPosition: parsed.position } : {},
+      pages: pages ? Number(pages.replace(/,/g, "")) : void 0,
+      published: toIsoDate(facts.get("publication date")),
+      publisher,
+      isbn,
+      asin,
+      format,
+      audioSeconds,
+      description: description2,
+      cover,
+      tags
+    };
   }
 
   // src/clip/sites/audible.ts
@@ -248,6 +341,23 @@
 
   // src/clip/sites/romanceio.ts
   var SKIP_GROUPS = /* @__PURE__ */ new Set(["geography", "format"]);
+  var pic = (el, base) => absolute(el?.getAttribute("src") || el?.getAttribute("data-src") || el?.getAttribute("data-lazy-src"), base);
+  var SIZES = ["large", "small", "medium"];
+  function covers(doc, base, ldImage) {
+    const found = [];
+    const add = (u) => {
+      if (u && /^https?:\/\//i.test(u) && !u.startsWith("data:") && !found.includes(u)) found.push(u);
+    };
+    add(absolute(clean(String(Array.isArray(ldImage) ? ldImage[0] : ldImage ?? "")), base));
+    for (const img of Array.from(doc.querySelectorAll('.book-cover-container img, img[alt$="Romance.io"], #book-description img'))) add(pic(img, base));
+    const og = absolute(doc.querySelector('meta[property="og:image"]')?.getAttribute("content"), base);
+    for (const u of [...found]) {
+      const m = /^(.*\/books\/)(?:large|small|medium)(\/[^/]+)$/.exec(u);
+      if (m) SIZES.forEach((s) => add(`${m[1]}${s}${m[2]}`));
+    }
+    if (og && !/\/horizontal\//.test(og)) add(og);
+    return found.length ? { cover: found[0], ...found.length > 1 ? { coverAlt: found.slice(1, 5) } : {} } : {};
+  }
   function fromRomanceIo(doc, url) {
     const book = ldOfType(jsonLd(doc), "Book");
     const decode = (s) => htmlToText(doc, s);
@@ -293,7 +403,7 @@
       heat: flames > 0 ? flames : void 0,
       heatLabel: heatLabel || void 0,
       description: description2,
-      cover: clean(book?.image) || void 0,
+      ...covers(doc, url, book?.image),
       tags
     };
   }
@@ -376,12 +486,13 @@
     if (/(^|\.)goodreads\.com$/.test(host)) return /\/book\/show\//.test(url) ? "goodreads" : null;
     if (/(^|\.)thestorygraph\.com$/.test(host)) return /\/books\//.test(url) ? "storygraph" : null;
     if (/(^|\.)romance\.io$/.test(host)) return /\/books\//.test(url) ? "romanceio" : null;
+    if (/(^|\.)amazon\.[a-z.]+$/.test(host)) return /\/(?:dp|gp\/product|gp\/aw\/d)\/[A-Z0-9]{10}/i.test(url) ? "amazon" : null;
     return null;
   }
   function extractClip(doc, url) {
     const site = siteOf(url);
     if (!site) return null;
-    const clip = { audible: fromAudible, goodreads: fromGoodreads, romanceio: fromRomanceIo, storygraph: fromStoryGraph }[site](doc, url);
+    const clip = { amazon: fromAmazon, audible: fromAudible, goodreads: fromGoodreads, romanceio: fromRomanceIo, storygraph: fromStoryGraph }[site](doc, url);
     if (!clip) return null;
     for (const k of Object.keys(clip)) {
       const v = clip[k];

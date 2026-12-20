@@ -1,7 +1,22 @@
 import type { BookClip, ClipTag } from '../types';
-import { clean, htmlToText, jsonLd, ldOfType, names, parseSeries, toIsoDate } from '../dom';
+import { absolute, clean, htmlToText, jsonLd, ldOfType, names, parseSeries, toIsoDate } from '../dom';
 
 const SKIP_GROUPS = new Set(['geography', 'format']);
+
+// The page's data gives the cover's address, but that is sometimes missing or points at a size that does not exist. Every other address the page shows for it is kept as a back-up.
+const pic = (el: Element | null | undefined, base: string) => absolute(el?.getAttribute('src') || el?.getAttribute('data-src') || el?.getAttribute('data-lazy-src'), base);
+const SIZES = ['large', 'small', 'medium'];
+export function covers(doc: Document, base: string, ldImage: unknown): { cover?: string; coverAlt?: string[] } {
+  const found: string[] = [];
+  const add = (u: string | undefined) => { if (u && /^https?:\/\//i.test(u) && !u.startsWith('data:') && !found.includes(u)) found.push(u); };
+  add(absolute(clean(String(Array.isArray(ldImage) ? ldImage[0] : ldImage ?? '')), base));
+  for (const img of Array.from(doc.querySelectorAll('.book-cover-container img, img[alt$="Romance.io"], #book-description img'))) add(pic(img, base));
+  const og = absolute(doc.querySelector('meta[property="og:image"]')?.getAttribute('content'), base);
+  // Every size of the same cover lives at the same name, so the other sizes are tried too ("horizontal" is a wide banner, so it is not).
+  for (const u of [...found]) { const m = /^(.*\/books\/)(?:large|small|medium)(\/[^/]+)$/.exec(u); if (m) SIZES.forEach((s) => add(`${m[1]}${s}${m[2]}`)); }
+  if (og && !/\/horizontal\//.test(og)) add(og);
+  return found.length ? { cover: found[0], ...(found.length > 1 ? { coverAlt: found.slice(1, 5) } : {}) } : {};
+}
 
 export function fromRomanceIo(doc: Document, url: string): BookClip | null {
   const book = ldOfType(jsonLd(doc), 'Book');
@@ -54,7 +69,7 @@ export function fromRomanceIo(doc: Document, url: string): BookClip | null {
     pages: pages ? Number(pages.replace(/,/g, '')) : undefined,
     published: toIsoDate(String(book?.datePublished ?? '') || stats),
     heat: flames > 0 ? flames : undefined, heatLabel: heatLabel || undefined,
-    description, cover: clean(book?.image as string) || undefined,
+    description, ...covers(doc, url, book?.image),
     tags,
   };
 }

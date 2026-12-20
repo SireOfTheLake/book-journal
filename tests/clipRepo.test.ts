@@ -175,4 +175,15 @@ describe('a book that already has a read', () => {
       expect(r.names?.split(',').sort()).toEqual(['Ann Voice', 'Bo Reader']);
     });
   }
+
+  it('tries the other addresses of the cover when the first one cannot be downloaded', async () => {
+    const dl = await import('../src/lookup/download');
+    vi.mocked(dl.downloadCover).mockClear();
+    vi.mocked(dl.downloadCover).mockRejectedValueOnce(new Error('404'));
+    const clip = clipOf('romanceio');
+    const out = await saveClip(db, saveFrom(clip, { cover: 'https://s3.amazonaws.com/romance.io/books/large/x.jpg', coverAlt: ['https://s3.amazonaws.com/romance.io/books/small/x.jpg'] }));
+    expect(out.coverError).toBeNull();
+    expect(vi.mocked(dl.downloadCover)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(dl.downloadCover).mock.calls[1][0].imageUrl).toBe('https://s3.amazonaws.com/romance.io/books/small/x.jpg');
+  });
 });

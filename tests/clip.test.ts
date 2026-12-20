@@ -11,6 +11,7 @@ const URLS = {
   romanceio: 'https://www.romance.io/books/6957836c2c7cb2aa786cd4f2/finest-kind-of-fate-jj-mulder',
   goodreads: 'https://www.goodreads.com/book/show/245924653-finest-kind-of-fate',
   storygraph: 'https://app.thestorygraph.com/books/d7980763-71bc-46df-b8ca-b730f5e37a90',
+  amazon: 'https://www.amazon.ca/Calan-Shifter-Romance-Wild-Edges-ebook/dp/B0G5YR17JD/ref=sr_1_1?qid=1',
 };
 const clipOf = (site: keyof typeof URLS): BookClip => {
   document.documentElement.innerHTML = readFileSync(`tests/clipPages/${site}.html`, 'utf8');
@@ -18,7 +19,7 @@ const clipOf = (site: keyof typeof URLS): BookClip => {
 };
 
 describe('which pages are book pages', () => {
-  it('knows the four sites, and only their book pages', () => {
+  it('knows the five sites, and only their book pages', () => {
     for (const [s, u] of Object.entries(URLS)) expect(siteOf(u)).toBe(s);
     expect(siteOf('https://www.audible.ca/search?searchNarrator=Iggy+Toma')).toBeNull();
     expect(siteOf('https://www.goodreads.com/shelf/show/romance')).toBeNull();
@@ -53,6 +54,51 @@ describe('Romance.io (a saved copy of the real page)', () => {
     expect(c.description).toMatch(/^Ewan Fate left home/);
     expect(c.description).not.toMatch(/Rated '/);
     expect(c.cover).toBe('https://s3.amazonaws.com/romance.io/books/large/6957836c2c7cb2aa786cd4f2.jpg');
+  });
+});
+
+describe('Amazon (a saved copy of the real amazon.ca Kindle page)', () => {
+  it('reads the title without the marketing, the series, author, pages, date, ASIN, ISBN, blurb and the plain cover', () => {
+    const c = clipOf('amazon');
+    expect(c).toMatchObject({ site: 'amazon', title: 'Calan', authors: ['Lark Taylor'], series: 'The Wild Edges', seriesPosition: 3, pages: 498, published: '2026-12-04',
+      publisher: 'Lark Taylor', asin: 'B0G5YR17JD', isbn: '9781917261340', format: 'ebook' });
+    expect(c.url).toBe('https://www.amazon.ca/Calan-Shifter-Romance-Wild-Edges-ebook/dp/B0G5YR17JD/ref=sr_1_1');
+    expect(c.cover).toBe('https://m.media-amazon.com/images/I/71bbkW-7mTL._SL1500_.jpg'); // not the copy with the Kindle Unlimited sticker
+    expect(c.description).toMatch(/^Fate had chosen my mate for me\./);
+    expect(c.description).toMatch(/best enjoyed in order/);
+    expect(c.description).not.toMatch(/Read more|<|Read less/);
+    expect(c.tags).toEqual([{ name: 'Romance', hint: 'genre' }, { name: 'Paranormal', hint: 'genre' }, { name: 'Werewolves & Shifters', hint: 'genre' }]);
+  });
+  it('knows an Amazon product address on any store, and nothing else on Amazon', async () => {
+    const { cleanAmazonTitle, cleanAmazonCover } = await import('../src/clip/sites/amazon');
+    expect(siteOf('https://www.amazon.com/dp/B0G5YR17JD')).toBe('amazon');
+    expect(siteOf('https://www.amazon.co.uk/Some-Title/dp/1917261349?th=1')).toBe('amazon');
+    expect(siteOf('https://www.amazon.ca/s?k=calan')).toBeNull();
+    expect(siteOf('https://www.amazon.ca/')).toBeNull();
+    expect(cleanAmazonTitle('Star Wars: A New Hope')).toBe('Star Wars: A New Hope');
+    expect(cleanAmazonTitle('Calan: MM Shifter Romance (The Wild Edges Book 3)')).toBe('Calan');
+    expect(cleanAmazonTitle('Hijacked (A Siren\'s Point Story Book #2)')).toBe('Hijacked');
+    expect(cleanAmazonCover('https://m.media-amazon.com/images/I/91NxSqizCZL.UX300_PJkp-sticker-v1,TopRight,0,-50_AC_SF480,480_.jpg')).toBe('https://m.media-amazon.com/images/I/91NxSqizCZL._SL1500_.jpg');
+    expect(cleanAmazonCover('/images/x.png')).toBeUndefined();
+  });
+  it('survives the link to the app', () => {
+    const c = clipOf('amazon');
+    expect(decodeClipUrl(encodeClip(c))).toMatchObject({ site: 'amazon', title: 'Calan', cover: c.cover, pages: 498 });
+  });
+});
+
+describe('Romance.io covers', () => {
+  const page = (html: string) => { document.documentElement.innerHTML = html; return extractClip(document, URLS.romanceio)!; };
+  const base = (extra: string) => `<head><script type="application/ld+json">{"@type":"Book","name":"How to Hack a Hacker","author":{"name":"A.J. Sherwood"}${extra}}</script></head><body><h1>How to Hack a Hacker</h1><div id="book-description"><div class="book-cover-container"><img data-src="/books/small/abc123.jpg" alt="x"></div><p>Blurb.</p></div></body>`;
+  it('uses the picture on the page when the page data has no image (a lazy, relative address)', () => {
+    expect(page(base('')).cover).toBe('https://www.romance.io/books/small/abc123.jpg');
+  });
+  it('keeps the other addresses of the same cover as back-ups', () => {
+    const c = page(base(',"image":"https://s3.amazonaws.com/romance.io/books/large/abc123.jpg"'));
+    expect(c.cover).toBe('https://s3.amazonaws.com/romance.io/books/large/abc123.jpg');
+    expect(c.coverAlt).toContain('https://s3.amazonaws.com/romance.io/books/small/abc123.jpg');
+    expect(c.coverAlt).toContain('https://www.romance.io/books/small/abc123.jpg');
+    expect(decodeClipUrl(encodeClip(c))?.coverAlt).toEqual(c.coverAlt);
   });
 });
 
@@ -127,11 +173,11 @@ describe('the built extension script', () => {
     off.window.eval(readFileSync('extension/page.js', 'utf8'));
     expect((off.window as unknown as { __bookJournalClip: unknown }).__bookJournalClip).toBeNull();
   });
-  it('has a manifest that allows the four sites and nothing else', () => {
+  it('has a manifest that allows the five sites and nothing else', () => {
     const m = JSON.parse(readFileSync('extension/manifest.json', 'utf8'));
     expect(m.manifest_version).toBe(3);
     expect(m.permissions.sort()).toEqual(['activeTab', 'scripting']);
-    for (const host of m.host_permissions as string[]) expect(host).toMatch(/goodreads\.com|thestorygraph\.com|audible\.|romance\.io/);
+    for (const host of m.host_permissions as string[]) expect(host).toMatch(/goodreads\.com|thestorygraph\.com|audible\.|romance\.io|amazon\.(ca|com|co\.uk|com\.au)/);
   });
 });
 

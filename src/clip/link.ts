@@ -27,7 +27,7 @@ export function encodeClip(clip: BookClip): string {
   return link;
 }
 
-const SITES: ClipSite[] = ['goodreads', 'storygraph', 'audible', 'romanceio'];
+const SITES: ClipSite[] = ['goodreads', 'storygraph', 'audible', 'romanceio', 'amazon'];
 const HINTS: TagHint[] = ['genre', 'trope', 'mood', 'pace', 'warning'];
 const str = (v: unknown, max = 5000): string | undefined => (typeof v === 'string' && v.trim() ? decodeEntities(v.trim()).slice(0, max) : undefined);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined);
@@ -62,7 +62,9 @@ export function decodeClipUrl(link: string): BookClip | null {
       series: str(raw.series, 300), seriesPosition: num(raw.seriesPosition), pages: num(raw.pages) && Math.round(num(raw.pages)!) > 0 ? Math.round(num(raw.pages)!) : undefined,
       published: str(raw.published, 12), publisher: str(raw.publisher, 200), isbn: validIsbn(raw.isbn), asin: validAsin(raw.asin), format,
       audioSeconds: num(raw.audioSeconds), heat: num(raw.heat) !== undefined && num(raw.heat)! <= 5 ? Math.round(num(raw.heat)!) : undefined, heatLabel: str(raw.heatLabel, 60),
-      description: str(raw.description, 6000), cover: cover && /^https?:\/\//i.test(cover) ? cover : undefined, tags,
+      description: str(raw.description, 6000), cover: cover && /^https?:\/\//i.test(cover) ? cover : undefined,
+      coverAlt: strs(raw.coverAlt, 4).map((u) => u.slice(0, 1000)).filter((u) => /^https?:\/\//i.test(u)),
+      tags,
       authorLinks: Object.keys(links).length ? links : undefined,
     };
   } catch { return null; }

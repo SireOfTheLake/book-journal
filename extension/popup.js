@@ -27,7 +27,7 @@
   }
 
   // src/clip/types.ts
-  var SITE_NAME = { goodreads: "Goodreads", storygraph: "StoryGraph", audible: "Audible", romanceio: "Romance.io" };
+  var SITE_NAME = { goodreads: "Goodreads", storygraph: "StoryGraph", audible: "Audible", romanceio: "Romance.io", amazon: "Amazon" };
 
   // src/clip/extract.ts
   function siteOf(url) {
@@ -41,6 +41,7 @@
     if (/(^|\.)goodreads\.com$/.test(host)) return /\/book\/show\//.test(url) ? "goodreads" : null;
     if (/(^|\.)thestorygraph\.com$/.test(host)) return /\/books\//.test(url) ? "storygraph" : null;
     if (/(^|\.)romance\.io$/.test(host)) return /\/books\//.test(url) ? "romanceio" : null;
+    if (/(^|\.)amazon\.[a-z.]+$/.test(host)) return /\/(?:dp|gp\/product|gp\/aw\/d)\/[A-Z0-9]{10}/i.test(url) ? "amazon" : null;
     return null;
   }
 
@@ -103,7 +104,7 @@
   async function main() {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id || !tab.url) return say("Open a book page first.");
-    if (!siteOf(tab.url)) return say("Open a book page on Goodreads, StoryGraph, Audible or Romance.io, then click this button again.");
+    if (!siteOf(tab.url)) return say("Open a book page on Goodreads, StoryGraph, Audible, Amazon or Romance.io, then click this button again.");
     try {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["page.js"] });
       const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => window.__bookJournalClip ?? null });

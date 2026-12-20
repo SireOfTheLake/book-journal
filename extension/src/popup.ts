@@ -46,7 +46,7 @@ function show(clip: BookClip) {
 async function main() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id || !tab.url) return say('Open a book page first.');
-  if (!siteOf(tab.url)) return say('Open a book page on Goodreads, StoryGraph, Audible or Romance.io, then click this button again.');
+  if (!siteOf(tab.url)) return say('Open a book page on Goodreads, StoryGraph, Audible, Amazon or Romance.io, then click this button again.');
   try {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['page.js'] });
     const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => (window as unknown as { __bookJournalClip?: unknown }).__bookJournalClip ?? null });

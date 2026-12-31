@@ -24,7 +24,7 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const names = (xs: { name: string }[]) => xs.map((x) => x.name);
 
 /** Everything about a period of reading, as plain data. Covers are collected separately so they can go in a ZIP next to it. */
-export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeCovers: boolean; now: Date }): Promise<{ data: Record<string, unknown>; covers: ZipFile[]; books: number }> {
+export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeCovers: boolean; now: Date; onProgress?: (done: number, total: number) => void }): Promise<{ data: Record<string, unknown>; covers: ZipFile[]; books: number }> {
   const { year, month } = period;
   const from = month ? `${year}-${pad(month)}-01` : `${year}-01-01`;
   const to = month ? `${year}-${pad(month)}-31` : `${year}-12-31`;
@@ -36,20 +36,17 @@ export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeC
   const periods = new Map((await listItems(db, 'time_period')).map((s) => [s.id, s.name]));
   const covers: ZipFile[] = [];
   const books: Record<string, unknown>[] = [];
-  let n = 0;
-  for (const r of rows) {
+  // Several books are read at once (each one takes many small queries, which is what makes a whole year slow); the order of the books is kept.
+  const made: ({ pic: ReturnType<typeof dataUrlBytes>; book: Record<string, unknown>; title: string } | null)[] = new Array(rows.length).fill(null);
+  let doneCount = 0;
+  const one = async (r: { book_id: string; read_id: string }, i: number) => {
     const log = await getBookLog(db, r.book_id, r.read_id);
-    if (!log || !log.read) continue;
-    n++;
+    if (!log || !log.read) { opts.onProgress?.(++doneCount, rows.length); return; }
     const rd = log.read;
-    let cover: string | null = null;
-    if (opts.includeCovers) {
-      const pic = dataUrlBytes(log.cover);
-      if (pic) { cover = `covers/${String(n).padStart(3, '0')}-${slug(log.book.title)}.${pic.ext}`; covers.push({ name: cover, data: pic.bytes }); }
-    }
+    const pic = opts.includeCovers ? dataUrlBytes(log.cover) : null;
     const [reason, challenges, quotes] = await Promise.all([getReason(db, rd.id), listReadChallenges(db, rd.id), listBookQuotes(db, r.book_id)]);
     const days = rd.start_date && rd.finish_date ? Math.round((Date.parse(rd.finish_date) - Date.parse(rd.start_date)) / 86400000) + 1 : null;
-    books.push({
+    made[i] = { pic, title: log.book.title, book: {
       title: log.book.title, authors: names(log.authors), status: rd.status, favorite: log.book.is_favorite === 1,
       series: log.series ? { title: log.series.title, position: log.book.series_position, mainBooks: log.series.main_total } : null,
       universe: (log.universe ?? log.seriesUniverse)?.name ?? null,
@@ -67,8 +64,18 @@ export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeC
       stoppedBecause: rd.stopped_reason ?? null, stoppedAt: rd.stopped_where ?? null,
       synopsis: log.book.synopsis, notes: rd.notes,
       dayLog: log.entries.map((e) => ({ date: e.entry_date, page: e.position_page, percent: e.position_percent, seconds: e.position_seconds, text: e.text })).filter((e) => e.date <= to),
-      quotes: quotes.map((q) => ({ text: q.text, page: q.page, favorite: q.is_favorite === 1, note: q.note, character: q.character_name })), cover,
-    });
+      quotes: quotes.map((q) => ({ text: q.text, page: q.page, favorite: q.is_favorite === 1, note: q.note, character: q.character_name })), cover: null,
+    } };
+    opts.onProgress?.(++doneCount, rows.length);
+  };
+  const BATCH = 6;
+  for (let i = 0; i < rows.length; i += BATCH) await Promise.all(rows.slice(i, i + BATCH).map((r, k) => one(r, i + k)));
+  let n = 0;
+  for (const m of made) {
+    if (!m) continue;
+    n++;
+    if (m.pic) { const name = `covers/${String(n).padStart(3, '0')}-${slug(m.title)}.${m.pic.ext}`; covers.push({ name, data: m.pic.bytes }); m.book.cover = name; }
+    books.push(m.book);
   }
   const inProgress = await db.select<{ title: string; start_date: string | null; status: string; authors: string | null }>(
     `SELECT b.title AS title, r.start_date AS start_date, r.status AS status,
@@ -118,11 +125,11 @@ export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeC
 export interface WrapupResult { path: string; books: number; covers: number }
 
 /** Asks where to save, then writes the wrap-up: a ZIP with the data and the covers, or just the JSON when there are no covers to include. Null if cancelled. */
-export async function exportWrapup(db: Db, env: BackupEnv, period: WrapupPeriod, opts: { includeCovers: boolean }): Promise<WrapupResult | null> {
+export async function exportWrapup(db: Db, env: BackupEnv, period: WrapupPeriod, opts: { includeCovers: boolean; onProgress?: (done: number, total: number) => void }): Promise<WrapupResult | null> {
   const now = env.now();
   const stamp = stampOf(now);
   const label = period.month ? `${period.year}-${pad(period.month)}` : String(period.year);
-  const built = await buildWrapup(db, period, { includeCovers: opts.includeCovers, now });
+  const built = await buildWrapup(db, period, { includeCovers: opts.includeCovers, now, onProgress: opts.onProgress });
   const json = JSON.stringify(built.data, null, 2);
   if (opts.includeCovers && built.covers.length > 0) {
     const target = await env.pickSavePath(`book-journal-wrapup-${label}.zip`, 'Zip file', 'zip');

@@ -46,11 +46,12 @@ export default function SettingsPage() {
   const [wrapMonth, setWrapMonth] = useState(new Date().getMonth() + 1);
   const [wrapCovers, setWrapCovers] = useState(true);
 
+  const [wrapProgress, setWrapProgress] = useState<string | null>(null);
   async function run(label: string, fn: () => Promise<string | null>) {
     setBusy(label); setMessage(null);
     try { const text = await fn(); if (text) setMessage({ ok: true, text }); }
     catch (e) { setMessage({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
-    setBusy(null);
+    setBusy(null); setWrapProgress(null);
     await load().catch(() => undefined);
   }
 
@@ -117,7 +118,7 @@ export default function SettingsPage() {
         </div>
         <label className="inline"><input type="checkbox" role="switch" className="toggle" checked={wrapCovers} onChange={(e) => setWrapCovers(e.target.checked)} /><span className="muted">Include cover pictures (saved as a zip file)</span></label>
         <div className="pictools">
-          <button type="button" className="btn" disabled={busy !== null || unavailable !== null} onClick={() => run('wrapup', async () => { const r = await exportWrapup(db, await getEnv(), { year: wrapYear, month: wrapMode === 'month' ? wrapMonth : null }, { includeCovers: wrapCovers }); return r ? `Saved ${r.books} ${r.books === 1 ? 'book' : 'books'}${r.covers ? ` and ${r.covers} ${r.covers === 1 ? 'cover' : 'covers'}` : ''} to ${r.path}.` : null; })}>{busy === 'wrapup' ? 'Preparing...' : 'Export wrap-up...'}</button>
+          <button type="button" className="btn" disabled={busy !== null || unavailable !== null} onClick={() => run('wrapup', async () => { const r = await exportWrapup(db, await getEnv(), { year: wrapYear, month: wrapMode === 'month' ? wrapMonth : null }, { includeCovers: wrapCovers, onProgress: (d, t) => setWrapProgress(d >= t ? 'Saving...' : `Preparing ${d} of ${t} books...`) }); setWrapProgress(null); return r ? `Saved ${r.books} ${r.books === 1 ? 'book' : 'books'}${r.covers ? ` and ${r.covers} ${r.covers === 1 ? 'cover' : 'covers'}` : ''} to ${r.path}.` : null; })}>{busy === 'wrapup' ? wrapProgress ?? 'Preparing...' : 'Export wrap-up...'}</button>
         </div>
         {message && <div className={message.ok ? 'notice' : 'muted'} role={message.ok ? 'status' : 'alert'}>{message.text}</div>}
         {unavailable && <div className="muted" role="alert">{unavailable}</div>}

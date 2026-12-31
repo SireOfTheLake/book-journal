@@ -39,3 +39,18 @@ describe('POV characters', () => {
     expect(await povOf(a)).toEqual([['Cooper', 1]]);
   });
 });
+
+describe('wrap-up export progress', () => {
+  it('reports each book as it is read and keeps the books in order', async () => {
+    const { buildWrapup } = await import('../src/backup/wrapup');
+    const { createRead, updateRead } = await import('../src/repo/bookLog');
+    for (const [t, d] of [['B', '2026-02-01'], ['A', '2026-01-01'], ['C', '2026-03-01']]) {
+      const id = await createBook(db, { title: t, authors: ['X'] });
+      const r = await createRead(db, id, 'finished'); await updateRead(db, r, { finish_date: d });
+    }
+    const seen: number[] = [];
+    const out = await buildWrapup(db, { year: 2026, month: null }, { includeCovers: false, now: new Date('2026-12-31'), onProgress: (d, t) => { expect(t).toBe(3); seen.push(d); } });
+    expect(seen).toEqual([1, 2, 3]);
+    expect((out.data.books as { title: string }[]).map((b) => b.title)).toEqual(['A', 'B', 'C']);
+  });
+});

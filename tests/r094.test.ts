@@ -54,3 +54,24 @@ describe('wrap-up export progress', () => {
     expect((out.data.books as { title: string }[]).map((b) => b.title)).toEqual(['A', 'B', 'C']);
   });
 });
+
+describe('wrap-up export: series counts and bracket', () => {
+  it('counts released, unreleased and not-added series books, and includes the bracket', async () => {
+    const { buildWrapup } = await import('../src/backup/wrapup');
+    const { createRead, updateRead } = await import('../src/repo/bookLog');
+    const { createSeries, setBookSeries } = await import('../src/repo/series');
+    const { setMonthPick } = await import('../src/repo/bracket');
+    const sid = await createSeries(db, 'Saga', { totalBooks: 5 });
+    const ids: string[] = [];
+    for (let i = 1; i <= 3; i++) { const id = await createBook(db, { title: `Saga ${i}`, authors: ['X'] }); await setBookSeries(db, id, sid, i); ids.push(id); }
+    const r = await createRead(db, ids[0], 'finished'); await updateRead(db, r, { finish_date: '2026-02-01', rating: 18 });
+    await db.execute("INSERT INTO format_release (id, book_id, format, status) VALUES ('fr1', ?, 'ebook', 'tba')", [ids[2]]);
+    await setMonthPick(db, 2026, 2, r);
+    const out = await buildWrapup(db, { year: 2026, month: null }, { includeCovers: false, now: new Date('2026-12-31') });
+    const s = (out.data.series as Record<string, unknown>[])[0];
+    expect(s).toMatchObject({ plannedBooks: 5, inApp: 3, released: 2, unreleased: 1, notAdded: 2, read_ever: 1 });
+    const br = out.data.bracket as { months: { month: string; pick: { title: string } | null }[] };
+    expect(br.months[1]).toMatchObject({ month: 'February', pick: { title: 'Saga 1' } });
+    expect(br.months).toHaveLength(12);
+  });
+});

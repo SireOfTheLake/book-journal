@@ -4,6 +4,7 @@ import { listBookQuotes } from '../repo/quotes';
 import { getReason } from '../repo/reason';
 import { listChallenges, listReadChallenges } from '../repo/challenges';
 import { getTracker } from '../repo/tracker';
+import { getBracket, type Cand } from '../repo/bracket';
 import { MONTHS } from '../domain/printPlan';
 import { dataUrlBytes, makeZip, type ZipFile } from './zip';
 import { stampOf, type BackupEnv } from './backup';
@@ -16,6 +17,8 @@ const ABOUT = [
   'period: the dates covered. books: every read finished (or stopped) in the period, with all the details written about it.',
   'inProgress: reads started but not finished by the end of the period. history: every other finished read, kept small, to show taste over time.',
   'daily: pages read each day (worked out from logged positions; audio shows seconds listened). series, challenges and quotes follow.',
+  'series: plannedBooks is how many numbered books the series will have; inApp how many of them are in the journal; released and unreleased split those; notAdded is the rest (not in the journal yet, or not announced). readEver counts finished books.',
+  'bracket (whole-year exports): the Book Bracket. months holds the best book of each month, quarters the match winners and quarter bests, halves the half-year bests and champion the book of the year.',
   'Ratings are stars from 0 to 5 in quarter steps (4.5 means four and a half). Heat level is 0 to 5. Dates are YYYY-MM-DD. Cover pictures, when included, are in covers/ and named in each book\'s "cover".',
 ];
 
@@ -90,11 +93,28 @@ export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeC
   for (const h of history) h.rating = stars(h.rating);
   const tracker = await getTracker(db, year);
   const daily = [...tracker.days.entries()].filter(([d, v]) => v.read && d >= from && d <= to).sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, v]) => ({ date, pages: v.pages, finishedBooks: v.finished }));
-  const series = await db.select<{ title: string; total_books: number | null; read_in_period: number; read_ever: number }>(
+  const series = await db.select<{ title: string; total_books: number | null; read_in_period: number; read_ever: number; in_app: number; unreleased: number }>(
     `SELECT s.title AS title, s.total_books AS total_books,
        (SELECT count(DISTINCT b.id) FROM book b JOIN read r ON r.book_id = b.id WHERE b.series_id = s.id AND b.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status = 'finished' AND r.finish_date BETWEEN ? AND ?) AS read_in_period,
-       (SELECT count(DISTINCT b.id) FROM book b JOIN read r ON r.book_id = b.id WHERE b.series_id = s.id AND b.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status = 'finished') AS read_ever
+       (SELECT count(DISTINCT b.id) FROM book b JOIN read r ON r.book_id = b.id WHERE b.series_id = s.id AND b.deleted_at IS NULL AND r.deleted_at IS NULL AND r.status = 'finished') AS read_ever,
+       (SELECT count(*) FROM book b WHERE b.series_id = s.id AND b.deleted_at IS NULL AND (b.series_position IS NULL OR b.series_position = CAST(b.series_position AS INTEGER))) AS in_app,
+       (SELECT count(*) FROM book b WHERE b.series_id = s.id AND b.deleted_at IS NULL AND (b.series_position IS NULL OR b.series_position = CAST(b.series_position AS INTEGER)) AND COALESCE((SELECT is_unreleased FROM v_book_release v WHERE v.book_id = b.id), 0) = 1) AS unreleased
      FROM series s WHERE s.deleted_at IS NULL ORDER BY s.title`, [from, to]);
+  const seriesOut = series.filter((s) => s.read_in_period > 0 || s.read_ever > 0).map((s) => {
+    const planned = Math.max(s.total_books ?? 0, s.in_app);
+    return { title: s.title, total_books: s.total_books, read_in_period: s.read_in_period, read_ever: s.read_ever, plannedBooks: planned, inApp: s.in_app, released: s.in_app - s.unreleased, unreleased: s.unreleased, notAdded: planned - s.in_app };
+  });
+  const pick = (c: Cand | null) => (c ? { title: c.title, authors: c.authors, rating: c.stars, finished: c.finish_date } : null);
+  let bracket: Record<string, unknown> | null = null;
+  if (!month) {
+    const b = await getBracket(db, year);
+    bracket = {
+      months: b.quarters.flatMap((q) => q.months).map((m) => ({ month: MONTHS[m.month - 1], pick: pick(m.pick), candidates: m.candidates.length })),
+      quarters: b.quarters.map((q) => ({ quarter: q.quarter, match1: { options: q.w1Options.map(pick), winner: pick(q.w1) }, match2: { options: q.w2Options.map(pick), winner: pick(q.w2) }, best: pick(q.best) })),
+      halves: b.halves.map((h) => ({ half: h.half, best: pick(h.best) })),
+      champion: pick(b.champion),
+    };
+  }
   const challenges = (await listChallenges(db, year)).map((c) => ({ name: c.name, kind: c.kind, done: c.done, total: c.total, percent: c.percent }));
 
   const finished = books.filter((b) => b.status === 'finished');
@@ -117,7 +137,7 @@ export async function buildWrapup(db: Db, period: WrapupPeriod, opts: { includeC
   };
   const data = {
     app: 'Book Journal', kind: 'reading wrap-up', exportedAt: opts.now.toISOString(), about: ABOUT,
-    period: { label: month ? `${MONTHS[month - 1]} ${year}` : String(year), from, to }, summary, books, inProgress, daily, series: series.filter((s) => s.read_in_period > 0 || s.read_ever > 0), challenges, history,
+    period: { label: month ? `${MONTHS[month - 1]} ${year}` : String(year), from, to }, summary, books, inProgress, daily, series: seriesOut, ...(bracket ? { bracket } : {}), challenges, history,
   };
   return { data, covers, books: books.length };
 }

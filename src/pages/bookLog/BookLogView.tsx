@@ -66,6 +66,7 @@ export interface Actions {
   addCharacter(characterId: string, role: 'main' | 'side'): void;
   createCharacter(name: string): void;
   removeCharacter(bookCharacterId: string): void;
+  setPov?(bookCharacterId: string, pov: boolean): void;
   addAuthor(authorId: string): void;
   createAuthor(name: string): void;
   removeAuthor(authorId: string): void;
@@ -195,6 +196,9 @@ export function MakeupEditor({ makeup, overridden, onSave }: { makeup: string | 
 function Characters({ log, lists, act }: { log: BookLog; lists: Lists; act: Actions }) {
   const [adding, setAdding] = useState(false);
   const person = (c: LogCharacter) => <Link className="l" to={`/characters/${c.id}`}>{c.name}</Link>;
+  const povBtn = (c: LogCharacter) => act.setPov && (
+    <button type="button" className={`mini${c.pov ? ' on' : ''}`} aria-pressed={c.pov === 1} title="Tells this book from their point of view" aria-label={`${c.name} is a POV character in this book`} onClick={() => act.setPov!(c.bc_id, !c.pov)}>POV</button>
+  );
   const main = log.characters.filter((c) => c.role === 'main');
   const side = log.characters.filter((c) => c.role === 'side');
   return (
@@ -205,8 +209,9 @@ function Characters({ log, lists, act }: { log: BookLog; lists: Lists; act: Acti
         return (
           <div className="mainrow" key={c.id}>
             <span className="big nm">{person(c)}</span>
-            <span className="desc">Main{bits ? <span className="muted"> · {bits}</span> : null}</span>
+            <span className="desc">Main{c.pov ? <span className="povtag"> · POV</span> : null}{bits ? <span className="muted"> · {bits}</span> : null}</span>
             {c.partners && <span className="rel"><span className="muted">In a relationship with: </span>{c.partners}</span>}
+            {povBtn(c)}
             <button type="button" className="mini" aria-label={`Remove ${c.name} from this book`} onClick={() => act.removeCharacter(c.bc_id)}>&times;</button>
           </div>
         );
@@ -215,6 +220,7 @@ function Characters({ log, lists, act }: { log: BookLog; lists: Lists; act: Acti
         <div className="sides"><span className="lbl2">Side characters</span>
           {side.map((c) => (
             <span key={c.id} className="sideitem">{person(c)}
+              {povBtn(c)}
               <button type="button" className="mini" aria-label={`Make ${c.name} a main character`} onClick={() => act.addCharacter(c.id, 'main')}>Make main</button>
               <button type="button" className="mini" aria-label={`Remove ${c.name} from this book`} onClick={() => act.removeCharacter(c.bc_id)}>&times;</button>
             </span>

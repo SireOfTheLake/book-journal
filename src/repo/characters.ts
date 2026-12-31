@@ -269,6 +269,8 @@ export async function addCharacterToBook(db: Db, characterId: string, bookId: st
   const [{ n }] = await db.select<{ n: number }>('SELECT count(*) AS n FROM book_character WHERE book_id = ? AND role = ? AND deleted_at IS NULL', [bookId, role]);
   await db.execute('INSERT INTO book_character (id, book_id, character_id, role, sort_order) VALUES (?, ?, ?, ?, ?)', [newId(), bookId, characterId, role, Number(n)]);
 }
+/** Marks (or unmarks) a character as a point-of-view character of one book. A book can have several. */
+export const setCharacterPov = (db: Db, bookCharacterId: string, pov: boolean) => db.execute('UPDATE book_character SET is_pov = ? WHERE id = ?', [pov ? 1 : 0, bookCharacterId]);
 export const removeCharacterFromBook = (db: Db, bookCharacterId: string) => db.execute(`UPDATE book_character SET deleted_at = ${NOW} WHERE id = ?`, [bookCharacterId]);
 
 // The other person's status (deceased or estranged) as seen from this character. Not used for a current partner.
@@ -330,12 +332,12 @@ export async function mergeCharacters(db: Db, keepId: string, dupId: string, cho
   if (!keep || !dup) throw new Error('One of those characters no longer exists.');
 
   // Books: an existing link wins, except a main role beats a side role. Notes are joined.
-  for (const l of await db.select<{ id: string; book_id: string; role: 'main' | 'side'; notes: string | null }>('SELECT id, book_id, role, notes FROM book_character WHERE character_id = ? AND deleted_at IS NULL', [dupId])) {
+  for (const l of await db.select<{ id: string; book_id: string; role: 'main' | 'side'; notes: string | null; is_pov: number }>('SELECT id, book_id, role, notes, is_pov FROM book_character WHERE character_id = ? AND deleted_at IS NULL', [dupId])) {
     if (leave.has(`book_character:${l.id}`)) { await drop('book_character', l.id); continue; }
-    const mine = (await db.select<{ id: string; role: string; notes: string | null }>('SELECT id, role, notes FROM book_character WHERE character_id = ? AND book_id = ? AND deleted_at IS NULL', [keepId, l.book_id]))[0];
+    const mine = (await db.select<{ id: string; role: string; notes: string | null; is_pov: number }>('SELECT id, role, notes, is_pov FROM book_character WHERE character_id = ? AND book_id = ? AND deleted_at IS NULL', [keepId, l.book_id]))[0];
     if (!mine) { await db.execute('UPDATE book_character SET character_id = ? WHERE id = ?', [keepId, l.id]); continue; }
     const notes = [mine.notes, l.notes].filter((x, i, a): x is string => !!x && a.indexOf(x) === i).join('\n') || null;
-    await db.execute('UPDATE book_character SET role = ?, notes = ? WHERE id = ?', [mine.role === 'main' || l.role === 'main' ? 'main' : 'side', notes, mine.id]);
+    await db.execute('UPDATE book_character SET role = ?, notes = ?, is_pov = ? WHERE id = ?', [mine.role === 'main' || l.role === 'main' ? 'main' : 'side', notes, mine.is_pov || l.is_pov ? 1 : 0, mine.id]);
     await db.execute(`UPDATE book_character SET deleted_at = ${NOW} WHERE id = ?`, [l.id]);
   }
 

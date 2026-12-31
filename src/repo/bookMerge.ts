@@ -199,11 +199,12 @@ export async function mergeBooks(db: Db, keepId: string, otherId: string, picks:
   for (const id of dropped) await deleteRead(db, id);
   // lists: what the kept book lacks moves over; what both have stays once
   for (const j of JOINS) {
-    const rows = await db.select<{ id: string; t: string; role?: string }>(`SELECT id, ${j.target} AS t${j.table === 'book_character' ? ', role' : ''} FROM ${j.table} WHERE book_id = ? AND deleted_at IS NULL`, [otherId]);
+    const rows = await db.select<{ id: string; t: string; role?: string; is_pov?: number }>(`SELECT id, ${j.target} AS t${j.table === 'book_character' ? ', role, is_pov' : ''} FROM ${j.table} WHERE book_id = ? AND deleted_at IS NULL`, [otherId]);
     for (const r of rows) {
       const have = await first<{ id: string; role?: string }>(db, `SELECT id${j.table === 'book_character' ? ', role' : ''} FROM ${j.table} WHERE book_id = ? AND ${j.target} = ? AND deleted_at IS NULL`, [keepId, r.t]);
       if (have) {
         if (j.table === 'book_character' && r.role === 'main' && have.role !== 'main') await db.execute("UPDATE book_character SET role = 'main' WHERE id = ?", [have.id]);
+        if (j.table === 'book_character' && r.is_pov) await db.execute('UPDATE book_character SET is_pov = 1 WHERE id = ?', [have.id]);
         await db.execute(`UPDATE ${j.table} SET deleted_at = ${NOW} WHERE id = ?`, [r.id]);
       } else {
         if (j.table === 'book_author' || j.table === 'book_narrator' || j.table === 'book_character' || j.table === 'book_place') {

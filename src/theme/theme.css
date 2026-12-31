@@ -1633,3 +1633,7 @@ a.mention { color: var(--accent); font-weight: 600; text-decoration: none; } a.m
 .printdoc .usmapage > .stcards { display: contents; }
 .printdoc .usmapage .stcard { grid-column: auto; padding: 0; }
 .printdoc .usmap { max-height: none; }
+
+/* a POV character is marked by a button on screen and by this word on paper */
+.povtag { display: none; }
+.printdoc .povtag { display: inline; font-weight: 700; }

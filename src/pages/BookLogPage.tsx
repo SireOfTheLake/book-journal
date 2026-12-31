@@ -7,7 +7,7 @@ import { useDb } from '../db/DbContext';
 import * as repo from '../repo/bookLog';
 import { fileToDataUrl, urlToDataUrl } from '../ui/imageFile';
 import { downloadCover } from '../lookup/download';
-import { addCharacterToBook, createCharacter, listCharacterOptions, removeCharacterFromBook } from '../repo/characters';
+import { addCharacterToBook, createCharacter, listCharacterOptions, removeCharacterFromBook, setCharacterPov } from '../repo/characters';
 import { createSeries, listSeriesOptions, setBookSeries, listUniverses, createUniverse } from '../repo/series';
 import { setBookUniverse } from '../repo/universes';
 import { renameEntry } from '../repo/lists';
@@ -91,6 +91,7 @@ export default function BookLogPage() {
       createCharacter: (name) => run(async () => addCharacterToBook(db, await createCharacter(db, name), bookId, 'side')),
       addCharacter: (cid, r) => run(() => addCharacterToBook(db, cid, bookId, r)),
       removeCharacter: (bc) => run(() => removeCharacterFromBook(db, bc)),
+      setPov: (bc, pov) => run(() => setCharacterPov(db, bc, pov)),
       addAuthor: (aid) => run(() => repo.addBookAuthor(db, bookId, { id: aid })),
       createAuthor: (name) => run(() => repo.addBookAuthor(db, bookId, { name })),
       removeAuthor: (aid) => run(() => repo.removeBookAuthor(db, bookId, aid)),

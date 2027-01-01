@@ -74,7 +74,16 @@ async function draftRead(db: Db, bookId: string): Promise<string> {
   return r.id;
 }
 
-// The reading entry moves onto a book from your TBR or Up Next, which leaves the shelf. The placeholder goes away.
+// A book that has just been given to a prompt goes to Up Next: its reading entry becomes the planned (paused, undated) read,
+// which turns into the real one when you start the book.
+async function planForUpNext(db: Db, bookId: string, readId: string): Promise<void> {
+  await db.execute("UPDATE read SET status = 'on_hold', start_date = NULL WHERE id = ?", [readId]);
+  const [{ m }] = await db.select<{ m: number | null }>('SELECT max(tbr_priority) AS m FROM book WHERE shelf IS NOT NULL AND deleted_at IS NULL');
+  await db.execute("UPDATE book SET shelf = 'up_next', tbr_priority = COALESCE(tbr_priority, ?) WHERE id = ?", [(m ?? 0) + 1, bookId]);
+  await tidyShelf(db);
+}
+
+// The reading entry moves onto a book from your TBR or Up Next. The placeholder goes away.
 export async function chooseShelfBook(db: Db, draftBookId: string, chosenBookId: string): Promise<string> {
   const readId = await draftRead(db, draftBookId);
   const [chosen] = await db.select<{ id: string }>('SELECT id FROM book WHERE id = ? AND deleted_at IS NULL AND is_draft = 0', [chosenBookId]);
@@ -91,18 +100,19 @@ export async function chooseShelfBook(db: Db, draftBookId: string, chosenBookId:
     }
   }
   await db.execute('UPDATE book SET shelf = NULL, tbr_priority = NULL WHERE id = ?', [chosenBookId]);
-  await tidyShelf(db);
+  await planForUpNext(db, chosenBookId, readId);
   await deleteBook(db, draftBookId);
   return readId;
 }
 
 // The placeholder becomes the new book you typed in.
 export async function nameDraftBook(db: Db, draftBookId: string, input: { title: string; authors: string[] }): Promise<void> {
-  await draftRead(db, draftBookId);
   const title = input.title.trim();
   if (!title) throw new Error('A book needs a title');
+  const readId = await draftRead(db, draftBookId);
   await db.execute('UPDATE book SET title = ?, is_draft = 0 WHERE id = ?', [title, draftBookId]);
   for (const a of input.authors.map((x) => x.trim()).filter(Boolean)) await addBookAuthor(db, draftBookId, { name: a });
+  await planForUpNext(db, draftBookId, readId);
 }
 
 export async function discardDraft(db: Db, draftBookId: string): Promise<void> {

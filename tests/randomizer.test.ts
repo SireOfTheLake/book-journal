@@ -106,17 +106,17 @@ describe('the blank next-book page', () => {
     expect(await listDrafts(db)).toEqual([]);
     expect((await db.select<{ n: number }>("SELECT count(*) AS n FROM book WHERE deleted_at IS NULL"))[0].n).toBe(0);
   });
-  it('moves the reading onto a book from the TBR, which leaves the shelf', async () => {
+  it('moves the reading onto a book from the TBR, which goes to Up Next', async () => {
     const tbr = await addToShelf(db, { title: 'From TBR', authors: ['W'], shelf: 'tbr' });
     await addToShelf(db, { title: 'Other', authors: ['W'], shelf: 'tbr' });
     const { bookId, readId } = await startDraft(db, { kind: 'treat', categoryLabel: 'Treat', prompt: 'Spicy' });
     expect(await chooseShelfBook(db, bookId, tbr)).toBe(readId);
     const log = (await getBookLog(db, tbr, readId))!;
     expect(log.read?.id).toBe(readId);
-    expect(log.read?.status).toBe('reading');
-    expect(log.book.shelf).toBeNull();
-    expect((await listShelf(db)).map((b) => b.title)).toEqual(['Other']);
-    expect((await listShelf(db))[0].priority).toBe(1);
+    expect(log.read?.status).toBe('on_hold');
+    expect(log.read?.start_date).toBeNull();
+    expect(log.book.shelf).toBe('up_next');
+    expect((await listShelf(db)).map((b) => b.title)).toEqual(['From TBR', 'Other']);
     expect(await getReason(db, readId)).toMatchObject({ kind: 'treat', prompt: 'Spicy' });
     expect(await getBookLog(db, bookId)).toBeNull();
     expect(await listDrafts(db)).toEqual([]);
@@ -129,6 +129,8 @@ describe('the blank next-book page', () => {
     expect(log.book.title).toBe('Brand New');
     expect(log.book.is_draft).toBe(0);
     expect(log.authors.map((a) => a.name)).toEqual(['Ann A', 'Bo B']);
+    expect(log.read?.status).toBe('on_hold');
+    expect(log.book.shelf).toBe('up_next');
     await expect(nameDraftBook(db, bookId, { title: 'Again', authors: [] })).rejects.toThrow('no longer waiting');
   });
   it('can be thrown away, taking its challenge prompt back', async () => {

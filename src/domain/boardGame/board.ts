@@ -12,6 +12,7 @@ export interface Tile {
   quest?: { text: string; done: boolean }; reward?: string; // boss: the title it grants
   chosen?: string; // wild: the prompt you picked
   fits?: Fit[]; // the challenge prompts a book for this space also fills (the first is the one the space came from)
+  planned?: { bookId: string; readId: string; title: string }; // a book added to Up Next for this space, not finished yet
   done?: Linked | { applied: true } | null;
   pos?: { x: number; y: number };
 }
@@ -296,6 +297,7 @@ export function rerollTile(b0: Board, r: Rng, extras: Extras, pools: Pools): Boa
   if (b.phase !== 'play' || b.current === null || b.tokens.reroll < 1) return b;
   const t = b.tiles[b.current];
   if (t.type === 'boss') return b;
+  delete t.planned; // the book added for the old prompt stays on Up Next, but it no longer belongs to this space
   const used = uniqueUsed(b.tiles);
   if (t.type === 'wild') {
     t.choices = []; t.chosen = undefined;
@@ -319,6 +321,14 @@ export function rerollTile(b0: Board, r: Rng, extras: Extras, pools: Pools): Boa
 }
 /** Writes a line in the board's log (for things that happen outside the board, like putting a book on a challenge). */
 export function logNote(b0: Board, text: string): Board { const b = clone(b0); addLog(b, text); return b; }
+/** Remembers the book you added to Up Next for the space you are on. It is finished later with "I finished it". */
+export function planTile(b0: Board, info: { bookId: string; readId: string; title: string }): Board {
+  const b = clone(b0);
+  if (b.phase !== 'play' || b.current === null) return b;
+  b.tiles[b.current].planned = info;
+  addLog(b, `Added ${info.title} to Up Next for space ${b.current}.`);
+  return b;
+}
 export function toggleQuest(b0: Board, i: number): Board {
   const b = clone(b0);
   const q = b.tiles[i]?.quest;
@@ -338,4 +348,4 @@ export function progressOf(b: Board): Progress {
   const real = b.tiles.filter((t) => t.type !== 'start' && t.type !== 'finish');
   return { spaces: real.length, done: real.filter((t) => isDone(t)).length, zonesDone: b.zones.filter((z) => b.tiles[z.to].done).length };
 }
-export const linkedReadIds = (b: Board): string[] => b.tiles.flatMap((t) => (t.done && 'readId' in t.done && t.done.readId ? [t.done.readId] : []));
+export const linkedReadIds = (b: Board): string[] => b.tiles.flatMap((t) => [...(t.done && 'readId' in t.done && t.done.readId ? [t.done.readId] : []), ...(t.planned ? [t.planned.readId] : [])]);

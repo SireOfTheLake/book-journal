@@ -89,7 +89,7 @@ describe('the Prompt Randomizer page', () => {
     expect(card.textContent).toContain('Read a 700 page book');
     const [draft] = await listDrafts(db);
     fireEvent.click(await screen.findByRole('button', { name: 'Read Shelf Book' }));
-    await waitFor(async () => expect((await listShelf(db)).length).toBe(0));
+    await waitFor(async () => expect((await listShelf(db)).length).toBe(1));
     await screen.findByText('BOOK LOG');
     expect(await getReason(db, draft.read_id)).toMatchObject({ kind: 'trick', prompt: 'Read a 700 page book' });
   }, 20000);

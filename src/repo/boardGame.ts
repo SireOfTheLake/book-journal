@@ -1,5 +1,6 @@
 import type { Db } from '../db/adapter';
 import { BINGO_OUT_OF_WINDOW_SQL, fillSlot } from './challenges';
+import { ensurePlannedRead, setStatus } from './bookLog';
 import type { Fit, SlotInfo } from '../domain/boardGame/challengePrompts';
 import type { Extras } from '../domain/boardGame/prompts';
 import type { Board, Pick, Pools } from '../domain/boardGame/board';
@@ -113,4 +114,26 @@ export async function findReads(db: Db, query: string, since: string | null, exc
        ${q ? 'AND lower(b.title) LIKE ?' : since ? 'AND COALESCE(r.finish_date, r.start_date) >= ?' : ''}
      ORDER BY COALESCE(r.finish_date, r.start_date) DESC, r.created_at DESC LIMIT 200`, q ? [`%${q}%`] : since ? [since] : []);
   return rows.filter((r) => !exclude.includes(r.readId)).slice(0, limit);
+}
+
+export interface BookChoice { bookId: string; title: string; authors: string | null; shelf: string | null; reading: number }
+/** Books you could add to Up Next for a space: the ones matching what you type, with your TBR first. */
+export async function findBooks(db: Db, query: string, limit = 20): Promise<BookChoice[]> {
+  const q = query.trim().toLowerCase();
+  return db.select<BookChoice>(
+    `SELECT b.id AS bookId, b.title AS title, b.shelf AS shelf,
+       (SELECT count(*) FROM read r WHERE r.book_id = b.id AND r.deleted_at IS NULL AND r.status = 'reading') AS reading,
+       (SELECT group_concat(x.name, ', ') FROM (SELECT au.name AS name FROM book_author ba JOIN author au ON au.id = ba.author_id WHERE ba.book_id = b.id AND ba.deleted_at IS NULL AND au.deleted_at IS NULL ORDER BY ba.sort_order) x) AS authors
+     FROM book b WHERE b.deleted_at IS NULL AND COALESCE(b.is_draft, 0) = 0 ${q ? 'AND lower(b.title) LIKE ?' : "AND b.shelf IS NOT NULL"}
+     ORDER BY CASE b.shelf WHEN 'up_next' THEN 0 WHEN 'tbr' THEN 1 ELSE 2 END, b.tbr_priority, b.title LIMIT ?`, q ? [`%${q}%`, limit] : [limit]);
+}
+
+/** Puts a book on Up Next for a board space (a book already being read stays as it is), then on every challenge prompt the space also fills. */
+export async function attachToUpNext(db: Db, bookId: string, fits: Fit[]): Promise<{ readId: string } & FitResult> {
+  const [b] = await db.select<{ shelf: string | null; open: number }>("SELECT shelf, (SELECT count(*) FROM read r WHERE r.book_id = book.id AND r.deleted_at IS NULL AND r.status IN ('reading', 'on_hold')) AS open FROM book WHERE id = ? AND deleted_at IS NULL", [bookId]);
+  if (!b) throw new Error('That book is no longer there.');
+  let readId: string | null = null;
+  if (!Number(b.open) && b.shelf !== 'up_next') readId = await setStatus(db, bookId, null, 'up_next');
+  if (!readId) readId = await ensurePlannedRead(db, bookId);
+  return { readId, ...(await applyFits(db, fits, readId)) };
 }

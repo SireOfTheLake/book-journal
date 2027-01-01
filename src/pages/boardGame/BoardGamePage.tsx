@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDb } from '../../db/DbContext';
-import { chooseWild, completeTile, logNote, finishIndex, generateBoard, linkedReadIds, needsChoice, progressOf, promptOf, rerollTile, zoneAbout, rollDice, SIZES, takeTurn, TOKEN_LABEL, toggleQuest, type Board, type Pools, type StretchLevel, type TokenName } from '../../domain/boardGame/board';
+import { chooseWild, completeTile, logNote, planTile, finishIndex, generateBoard, linkedReadIds, needsChoice, progressOf, promptOf, rerollTile, zoneAbout, rollDice, SIZES, takeTurn, TOKEN_LABEL, toggleQuest, type Board, type Pools, type StretchLevel, type TokenName } from '../../domain/boardGame/board';
 import { FAMILY_LABEL, promptCapacity, type Extras } from '../../domain/boardGame/prompts';
 import { newSeed, seeded } from '../../domain/boardGame/rng';
-import { applyFits, deleteBoard, findReads, listBoards, loadExtras, loadPools, saveBoard, type ReadChoice } from '../../repo/boardGame';
+import { applyFits, attachToUpNext, deleteBoard, findBooks, findReads, type BookChoice, listBoards, loadExtras, loadPools, saveBoard, type ReadChoice } from '../../repo/boardGame';
 import { useJournalYear } from '../../ui/Shell';
 import BoardMap, { TYPE_NAME } from './BoardMap';
 import Die from './Dice';
@@ -216,6 +216,9 @@ function PlayTurn({ board, tile, extras, pools, update }: { board: Board; tile: 
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<ReadChoice[]>([]);
+  const [attaching, setAttaching] = useState(false);
+  const [bookQuery, setBookQuery] = useState('');
+  const [books, setBooks] = useState<BookChoice[]>([]);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
   const toggleFit = (k: string) => setOff((cur) => { const n = new Set(cur); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const used = useMemo(() => linkedReadIds(board), [board]);
@@ -225,6 +228,12 @@ function PlayTurn({ board, tile, extras, pools, update }: { board: Board; tile: 
     findReads(db, query, board.createdAt.slice(0, 10), used).then((r) => live && setFound(r), () => undefined);
     return () => { live = false; };
   }, [db, finding, query, board.createdAt, used]);
+  useEffect(() => {
+    if (!attaching) return;
+    let live = true;
+    findBooks(db, bookQuery).then((r) => live && setBooks(r), () => undefined);
+    return () => { live = false; };
+  }, [db, attaching, bookQuery]);
   if (needsChoice(tile)) {
     return (
       <div className="bg-wild">
@@ -234,11 +243,23 @@ function PlayTurn({ board, tile, extras, pools, update }: { board: Board; tile: 
       </div>
     );
   }
+  const attach = async (b: BookChoice) => {
+    setAttaching(false); setBookQuery('');
+    const fits = (tile.fits ?? []).filter((f) => f.auto && !off.has(fitKey(f)));
+    let next = board;
+    try {
+      const res = await attachToUpNext(db, b.bookId, fits);
+      next = planTile(board, { bookId: b.bookId, readId: res.readId, title: b.title });
+      const bits = [res.added.length ? `Put on ${res.added.join(', ')}` : '', res.skipped.length ? `Left out: ${res.skipped.join('; ')}` : ''].filter(Boolean);
+      if (bits.length) next = logNote(next, `${b.title}: ${bits.join('. ')}.`);
+    } catch (e) { next = logNote(board, `Could not add the book to Up Next: ${e instanceof Error ? e.message : String(e)}`); }
+    await update(next);
+  };
   const done = async (link: { readId: string | null; title: string | null }) => {
     setFinding(false); setQuery('');
     let next = completeTile(board, link);
     const fits = (tile.fits ?? []).filter((f) => f.auto && !off.has(fitKey(f)));
-    if (link.readId && fits.length) {
+    if (link.readId && fits.length && link.readId !== tile.planned?.readId) {
       try {
         const res = await applyFits(db, fits, link.readId);
         const bits = [res.added.length ? `Put on ${res.added.join(', ')}` : '', res.skipped.length ? `Left out: ${res.skipped.join('; ')}` : ''].filter(Boolean);
@@ -257,9 +278,23 @@ function PlayTurn({ board, tile, extras, pools, update }: { board: Board; tile: 
         <label className="inline"><input type="checkbox" className="toggle" role="switch" checked={tile.quest.done} onChange={() => void update(toggleQuest(board, tile.i))} /><span>Side quest: {tile.quest.text} <span className="muted small">(earns a reroll)</span></span></label>
       )}
       {tile.type === 'boss' && <span className="muted small">Beat it for the title "{tile.reward}", a reroll, and a shield.</span>}
-      {!finding ? (
+      {tile.planned && <span className="muted small">Up Next for this space: <b>{tile.planned.title}</b>. The ticked prompts are already on it.</span>}
+      {attaching ? (
+        <div className="bg-find">
+          <input className="field" placeholder="Find a book to add to Up Next" aria-label="Find a book to add" value={bookQuery} onChange={(e) => setBookQuery(e.target.value)} autoFocus />
+          <ul className="bg-reads">
+            {books.map((b) => <li key={b.bookId}><button type="button" className="quiet" onClick={() => void attach(b)}><b>{b.title}</b><span className="muted small"> {b.authors ?? ''}{b.shelf === 'up_next' ? ' · already Up Next' : b.shelf === 'tbr' ? ' · TBR' : b.reading ? ' · reading now' : ''}</span></button></li>)}
+            {books.length === 0 && <li className="muted small">{bookQuery ? 'No book by that name.' : 'Your shelves are empty. Type a title to find any book.'}</li>}
+          </ul>
+          <div className="bg-actions"><button type="button" className="mini" onClick={() => setAttaching(false)}>Back</button></div>
+        </div>
+      ) : !finding ? (
         <div className="bg-actions">
-          <button type="button" className="btn on" onClick={() => setFinding(true)}>I finished a book for this</button>
+          {tile.planned
+            ? <button type="button" className="btn on" onClick={() => void done({ readId: tile.planned!.readId, title: tile.planned!.title })}>I finished {tile.planned.title}</button>
+            : <button type="button" className="btn on" onClick={() => setFinding(true)}>I finished a book for this</button>}
+          <button type="button" className="btn" onClick={() => setAttaching(true)}>{tile.planned ? 'Use a different book' : 'Add a book to Up Next'}</button>
+          {tile.planned && <button type="button" className="mini" onClick={() => setFinding(true)}>Finished a different book</button>}
           <RerollButton board={board} extras={extras} pools={pools} update={update} />
         </div>
       ) : (
